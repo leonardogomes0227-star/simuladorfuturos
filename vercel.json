@@ -1,4 +1,8 @@
 {
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "",
+  "outputDirectory": "recupera",
   "git": {
     "deploymentEnabled": {
       "robo-estado": false

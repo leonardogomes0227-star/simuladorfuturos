@@ -4,7 +4,7 @@ Base da plataforma de recuperação de vendas (Instagram + WhatsApp). O nome é 
 
 **Ainda não há banco de dados nem integrações.** Os dados ficam no `localStorage` do navegador e nenhuma mensagem sai de verdade. Não coloque dados de clientes reais aqui ainda: não há login.
 
-Projeto independente do Radar de Futuros; só divide o repositório.
+Projeto independente do Radar de Futuros; só divide o repositório. O `vercel.json` da raiz publica apenas esta pasta. Para voltar a publicar o Radar, remova `outputDirectory` dele.
 
 ## Rodar
 
