@@ -1,0 +1,40 @@
+# Recupera
+
+Base da plataforma de recuperação de vendas (Instagram + WhatsApp). O nome é provisório.
+
+**Ainda não há banco de dados nem integrações.** Os dados ficam no `localStorage` do navegador e nenhuma mensagem sai de verdade. Não coloque dados de clientes reais aqui ainda: não há login.
+
+Projeto independente do Radar de Futuros; só divide o repositório.
+
+## Rodar
+
+Na raiz do repositório:
+
+    npm run serve    # abra http://localhost:8080/recupera/
+    npm test
+
+## Arquivos
+
+| Arquivo | Papel | Na próxima fase |
+| --- | --- | --- |
+| `js/motor.js` | Regras: entrada, cadastro único, retomada, reativação, pausa, venda | fica igual, roda também no servidor |
+| `js/metricas.js` | Números do painel e resumo semanal | fica igual |
+| `js/modelo.js` | Formato dos dados e textos padrão | vira as tabelas |
+| `js/repositorio.js` | Carregar e salvar | **trocar por Supabase** |
+| `js/canais.js` | Envio e regras de janela da Meta | **trocar `entregar` pelas APIs** |
+| `js/atendente.js` | Resposta por palavra-chave | **trocar `responder` por IA** |
+| `js/exemplo.js` | Loja fictícia | só demonstração |
+| `js/app.js` | Tela | passa a esperar respostas do servidor |
+
+## Regras que o motor segue
+
+- **Relógio:** é o da demonstração. Só anda com a página aberta ou pelos botões "Avançar".
+- **Retomada:** 2h, 23h e 72h depois da última resposta da loja. O plano dizia 24h; com 23h a mensagem ainda costuma cair na janela livre da Meta.
+- **Janela da Meta:** até 24h da última mensagem do cliente, texto livre. Depois, WhatsApp só com modelo aprovado e nada automático no Instagram.
+- **Comentário:** permite uma única mensagem no Direct. Sem resposta, não há retomada.
+- **Horário:** envios programados só das 8h às 20h. Se dois passos caírem juntos, sai um só.
+- **Pausa:** resposta da equipe silencia a automação por 12h. Se o cliente escrever nesse tempo, ela só volta quando alguém agir.
+- **Venda recuperada:** feita até 7 dias depois de o cliente responder a uma mensagem automática.
+- **"Parar":** encerra toda mensagem automática para a pessoa.
+
+Fonte: Instrument Sans (licença OFL em `fonts/LICENSE`).

@@ -1,0 +1,393 @@
+// Tela. Toda regra de negócio fica em motor.js; aqui só mostra e chama.
+import { HORA, DIA, ETAPAS, ORIGENS, CANAIS, novoEstado, dinheiro } from './modelo.js';
+import * as M from './motor.js';
+import { metricas, funil, porOrigem, textoResumo } from './metricas.js';
+import { carregar, salvar, validar } from './repositorio.js';
+import { escolherCanal } from './canais.js';
+import { criarExemplo } from './exemplo.js';
+
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+let estado = carregar() || criarExemplo();
+// O relógio só anda com a página aberta: a demonstração reabre onde parou.
+let salto = estado.agora - Date.now();
+const agora = () => Date.now() + salto;
+let selecionado = null;
+let busca = '';
+let periodo = 30;
+
+const TELAS = { hoje: ['Hoje', telaHoje], conversas: ['Conversas', telaConversas], clientes: ['Clientes', telaClientes], automacoes: ['Regras', telaRegras], resultados: ['Resultados', telaResultados], ajustes: ['Ajustes', telaAjustes] };
+const rota = () => (Object.hasOwn(TELAS, location.hash.slice(1)) ? location.hash.slice(1) : 'hoje');
+
+// ---------- Formatos ----------
+const dataHora = (t) => new Date(t).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const dataCurta = (t) => new Date(t).toLocaleDateString('pt-BR');
+function duracao(ms) {
+  if (ms < HORA) return `${Math.max(1, Math.round(ms / 60e3))} min`;
+  if (ms < 2 * DIA) return `${Math.floor(ms / HORA)}h`;
+  return `${Math.floor(ms / DIA)} dias`;
+}
+const contagem = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+const telefone = (t) => (t ? t.replace(/^55(\d\d)(\d{4,5})(\d{4})$/, '($1) $2-$3') : '');
+const contatoDe = (c) => [c.instagram && `@${c.instagram}`, telefone(c.telefone)].filter(Boolean).join(' · ');
+const produtoDe = (c) => estado.produtos.find((p) => p.id === c.produtoId)?.nome || '';
+const nomeAcao = (c, a) => {
+  if (a.tipo === 'retomar') return 'Automação volta a atender';
+  if (a.tipo === 'encerrar') return 'Marcar como esfriou';
+  const passo = `${a.passo + 1}ª ${a.tipo === 'followup' ? 'retomada' : 'reativação'}`;
+  return passo;
+};
+
+// ---------- Desenho ----------
+function desenhar({ rolar = false } = {}) {
+  const pendentes = estado.clientes.filter((c) => c.precisaHumano).length;
+  const erros = estado.avisos.filter((a) => a.nivel === 'erro' && !a.lido).length;
+  const contas = { conversas: pendentes, ajustes: erros };
+  $('#nav').innerHTML = Object.entries(TELAS).map(([id, [nome]]) => `<a href="#${id}" ${rota() === id ? 'aria-current="page"' : ''}>${nome}${contas[id] ? `<span class="conta">${contas[id]}<span hidden> pendentes</span></span>` : ''}</a>`).join('');
+  desenharBarra();
+  const fio = $('.mensagens');
+  const pos = fio && fio.scrollTop;
+  $('#tela').innerHTML = TELAS[rota()][1]();
+  document.title = `${TELAS[rota()][0]} | Recupera`;
+  const novoFio = $('.mensagens');
+  if (novoFio) novoFio.scrollTop = rolar || pos == null ? novoFio.scrollHeight : pos;
+}
+function desenharBarra() {
+  $('#barra').innerHTML = `<span class="relogio"><b>Demonstração</b> · <span class="num">${dataHora(agora())}</span></span>
+    <span class="grupo"><span class="suave">Avançar</span>
+    <button class="bt" data-acao="avancar" data-h="2">2h</button><button class="bt" data-acao="avancar" data-h="24">1 dia</button><button class="bt" data-acao="avancar" data-h="720">30 dias</button></span>
+    <button class="bt forte" data-acao="simular">Simular cliente</button>`;
+}
+
+function telaHoje() {
+  const t = agora();
+  const m = metricas(estado, t, 30);
+  const passos = estado.regras.followup.passos.map((p) => p.horas);
+  const marcas = [2, 24, 72];
+  const faixas = [['Até 2 horas', 'Conversa ainda quente'], ['2 a 24 horas', 'Começando a esquecer'], ['1 a 3 dias', 'Quase perdido'], ['Mais de 3 dias', 'No vácuo']].map(([titulo, sub], i) => ({ titulo, sub, i, clientes: [] }));
+  const calados = estado.clientes.filter((c) => c.silencioDesde && !c.saiu).sort((a, b) => b.silencioDesde - a.silencioDesde);
+  for (const c of calados) {
+    const h = (t - c.silencioDesde) / HORA;
+    const i = marcas.findIndex((x) => h < x);
+    faixas[i < 0 ? 3 : i].clientes.push(c);
+  }
+  const emJogo = calados.reduce((s, c) => s + (c.valorOrcamento || 0), 0);
+  const esperando = estado.clientes.filter((c) => c.precisaHumano).sort((a, b) => a.ultimaInteracaoEm - b.ultimaInteracaoEm);
+  const proximos = estado.clientes.map((c) => ({ c, a: M.proximaAcao(estado, c) })).filter((x) => x.a && ['followup', 'reativacao'].includes(x.a.tipo) && escolherCanal(x.c, x.a.quando)).sort((x, y) => x.a.quando - y.a.quando).slice(0, 6);
+  return `
+  <section class="abertura">
+    <div><p class="valor num">${dinheiro(m.recuperado)}</p><h1>voltaram do vácuo nos últimos 30 dias</h1></div>
+    <dl class="fatos num">
+      <div><dt>vendas recuperadas</dt><dd>${m.vendasRecuperadas} de ${m.vendas}</dd></div>
+      <div><dt>contatos novos</dt><dd>${m.novos}</dd></div>
+      <div><dt>receberam resposta</dt><dd>${m.taxaResposta === null ? 'Sem dados' : `${Math.round(m.taxaResposta * 100)}%`}</dd></div>
+    </dl>
+  </section>
+  <section class="form">
+    <div class="cabeca"><div><h2>Quem parou de responder</h2><p class="suave">${calados.length ? `${contagem(calados.length, 'pessoa', 'pessoas')} em silêncio, com ${dinheiro(emJogo)} em orçamentos.` : 'Ninguém em silêncio agora.'}</p></div></div>
+    <div class="regua">${faixas.map((f) => `<div class="faixa f${f.i}"><header><h3>${f.titulo}</h3><p>${f.sub}</p></header>${f.clientes.map((c) => fichaSilencio(c, t, passos.length)).join('') || '<p class="pequeno">Ninguém aqui</p>'}</div>`).join('')}</div>
+  </section>
+  <div class="colunas">
+    <div class="form pilha"><section class="painel"><h2>Esperando uma pessoa</h2>${esperando.length ? `<ul class="lista">${esperando.map((c) => `<li><div><b>${esc(M.rotulo(c))}</b><br><span class="suave">${esc(c.precisaHumano)}, há ${duracao(t - c.ultimaInteracaoEm)}</span></div><button class="bt" data-acao="abrir" data-id="${esc(c.id)}">Responder</button></li>`).join('')}</ul>` : '<p class="vazio">Nenhum cliente esperando a equipe.</p>'}</section>
+    <section class="painel"><h2>Onde cada cliente está</h2>${desenharFunil()}</section></div>
+    <section class="painel"><h2>Próximos envios automáticos</h2>${proximos.length ? `<ul class="lista">${proximos.map(({ c, a }) => `<li><div><button class="link" data-acao="abrir" data-id="${esc(c.id)}">${esc(M.rotulo(c))}</button><br><span class="suave">${nomeAcao(c, a)}</span></div><span class="num suave">${dataHora(a.quando)}</span></li>`).join('')}</ul>` : '<p class="vazio">Nenhum envio programado.</p>'}</section>
+  </div>`;
+}
+function fichaSilencio(c, t, total) {
+  const status = c.semPermissao || !escolherCanal(c, t) ? 'Só se responder no Direct' : c.pausado ? 'Automação pausada' : c.passoFollowup ? `${c.passoFollowup} de ${total} retomadas` : 'Aguardando 1ª retomada';
+  return `<button class="ficha" data-acao="abrir" data-id="${esc(c.id)}"><b><span>${esc(M.rotulo(c))}</span><span class="num">${duracao(t - c.silencioDesde)}</span></b><small>${esc(produtoDe(c) || 'Sem produto definido')}${c.valorOrcamento ? `, ${dinheiro(c.valorOrcamento)}` : ''}</small><small>${status}</small></button>`;
+}
+function desenharFunil() {
+  const f = funil(estado);
+  const max = Math.max(1, ...f.map((x) => x.quantos));
+  return `<div class="funil">${f.map((x) => `<div title="${x.nome}: ${contagem(x.quantos, 'cliente', 'clientes')}"><span>${x.nome}</span><i style="width:${(x.quantos / max) * 100}%"></i><b class="num">${x.quantos}</b></div>`).join('')}</div>`;
+}
+
+function telaConversas() {
+  const lista = estado.clientes.filter((c) => estado.mensagens.some((m) => m.clienteId === c.id)).sort((a, b) => !!b.precisaHumano - !!a.precisaHumano || b.ultimaInteracaoEm - a.ultimaInteracaoEm);
+  if (!lista.length) return `<h1>Conversas</h1><section class="painel"><p>Nenhuma conversa ainda. Simule um cliente para ver o atendimento funcionando.</p><div><button class="bt forte" data-acao="simular">Simular cliente</button></div></section>`;
+  const aberto = M.acharCliente(estado, selecionado);
+  const c = aberto || lista[0];
+  return `<h1>Conversas</h1><div class="chat ${aberto ? 'aberto' : ''}">
+    <aside aria-label="Lista de conversas">${lista.map((x) => {
+      const u = M.mensagensDe(estado, x.id).at(-1);
+      return `<button class="contato" data-acao="abrir" data-id="${esc(x.id)}" ${x === c ? 'aria-current="true"' : ''}><b><span>${esc(M.rotulo(x))}</span><time>${duracao(Math.max(0, agora() - u.em))}</time></b><span class="previa">${u.autor === 'cliente' ? '' : u.autor === 'humano' ? 'Equipe: ' : 'Auto: '}${esc(u.texto || (u.formato === 'audio' ? 'Áudio' : 'Imagem'))}</span>${x.precisaHumano ? '<span><span class="selo alerta">Esperando você</span></span>' : ''}</button>`;
+    }).join('')}</aside>
+    ${telaFio(c)}${telaDados(c)}</div>`;
+}
+function telaFio(c) {
+  const situacao = c.saiu ? 'Pediu para não receber mensagens. Automação desligada.' : c.precisaHumano ? c.precisaHumano : c.pausado ? `Automação pausada${c.pausadoAte ? ` até ${dataHora(c.pausadoAte)}` : ''}.` : 'Automação atendendo.';
+  const msgs = M.mensagensDe(estado, c.id).map((m) => {
+    const corpo = m.formato === 'texto' ? esc(m.texto) : `[${m.formato === 'audio' ? 'Áudio' : 'Imagem'}] ${esc(m.texto)}`;
+    const autor = m.autor === 'cliente' ? '' : m.autor === 'humano' ? 'Equipe · ' : m.motivo ? `${m.motivo === 'followup' ? 'Retomada' : 'Reativação'} automática · ` : 'Automação · ';
+    const notas = [m.contexto && `<span class="suave">Em ${esc(m.contexto)}</span>`, m.modelo && '<span class="aviso">Exige modelo aprovado pela Meta</span>', m.status === 'falhou' && '<span class="aviso">Não enviada, canal fora do ar</span>', m.status === 'cancelada' && '<span class="aviso">Cancelada</span>'].filter(Boolean).join('<br>');
+    return `<article class="msg ${m.autor} ${m.status === 'falhou' ? 'falhou' : ''}"><p>${corpo}</p><footer>${autor}${CANAIS[m.canal] || ''}${m.publica ? ' (comentário)' : ''} · ${dataHora(m.em)}${notas ? `<br>${notas}` : ''}</footer></article>`;
+  }).join('');
+  return `<section class="fio" aria-label="Conversa com ${esc(M.rotulo(c))}">
+    <div class="estado ${c.precisaHumano ? 'alerta' : ''}"><div><button class="link voltar" data-acao="voltar">Voltar</button> <b>${esc(M.rotulo(c))}</b><br><span class="pequeno">${esc(situacao)}</span></div>
+    <button class="bt" data-acao="${c.pausado || c.saiu ? 'retomar' : 'pausar'}" data-id="${esc(c.id)}">${c.pausado || c.saiu ? 'Religar automação' : 'Pausar automação'}</button></div>
+    <div class="mensagens" tabindex="0">${msgs}</div>
+    <form class="escrever" data-form="responder" data-id="${esc(c.id)}"><textarea name="texto" aria-label="Sua resposta" placeholder="Responder como equipe" required></textarea><button class="bt forte">Enviar</button></form></section>`;
+}
+function telaDados(c) {
+  const vendas = estado.vendas.filter((v) => v.clienteId === c.id);
+  return `<aside class="dados" aria-label="Dados do cliente">
+    <div><h3>Cadastro</h3><p>${esc(contatoDe(c))}</p><p class="suave">${ORIGENS[c.origem.tipo] || ''}${c.origem.detalhe ? `: ${esc(c.origem.detalhe)}` : ''}</p><p><span class="selo ${c.etapa === 'comprou' ? 'verde' : ''}">${ETAPAS[c.etapa] || ''}</span></p></div>
+    <div><h3>Compras</h3><p>${vendas.length ? `${contagem(vendas.length, 'compra', 'compras')}, ${dinheiro(vendas.reduce((s, v) => s + v.valor, 0))}` : 'Nenhuma ainda'}</p>${produtoDe(c) ? `<p class="suave">Interesse: ${esc(produtoDe(c))}</p>` : ''}</div>
+    <div class="form"><button class="bt" data-acao="cobrar" data-id="${esc(c.id)}">Enviar Pix</button><button class="bt forte" data-acao="vender" data-id="${esc(c.id)}">Registrar venda</button><button class="bt" data-acao="falar" data-id="${esc(c.id)}">Escrever como cliente</button><button class="link" data-acao="editar" data-id="${esc(c.id)}">Editar cadastro</button></div></aside>`;
+}
+
+function telaClientes() {
+  return `<div class="cabeca"><div><h1>Clientes</h1><p class="suave">Um cadastro por pessoa, venha ela do Instagram ou do WhatsApp.</p></div><button class="bt" data-acao="antigo">Adicionar cliente antigo</button></div>
+  <section class="painel"><label>Buscar<input type="search" id="busca" value="${esc(busca)}" placeholder="Nome, @ ou telefone"></label><div class="rolagem" id="tabela">${tabelaClientes()}</div></section>`;
+}
+function tabelaClientes() {
+  const q = busca.trim().toLowerCase().replace(/^@/, '');
+  const digitos = q.replace(/\D/g, '');
+  const lista = estado.clientes.filter((c) => !q || c.nome.toLowerCase().includes(q) || c.instagram.includes(q) || (digitos && c.telefone.includes(digitos))).sort((a, b) => b.ultimaInteracaoEm - a.ultimaInteracaoEm);
+  if (!lista.length) return `<p class="vazio">${q ? 'Nenhum cliente encontrado com essa busca.' : 'Nenhum cliente cadastrado ainda.'}</p>`;
+  return `<table><thead><tr><th>Cliente</th><th>Origem</th><th>Etapa</th><th>Última interação</th><th class="dir">Comprou</th></tr></thead><tbody>${lista.map((c) => `<tr><td><button class="link" data-acao="editar" data-id="${esc(c.id)}">${esc(M.rotulo(c))}</button><br><span class="suave pequeno">${esc(contatoDe(c))}</span></td><td>${ORIGENS[c.origem.tipo] || ''}${c.origem.detalhe ? `<br><span class="suave pequeno">${esc(c.origem.detalhe)}</span>` : ''}</td><td><span class="selo ${c.etapa === 'comprou' ? 'verde' : ''}">${ETAPAS[c.etapa] || ''}</span>${c.saiu ? ' <span class="selo erro">Não chamar</span>' : ''}</td><td class="num">${dataCurta(c.ultimaInteracaoEm)}</td><td class="dir num">${dinheiro(estado.vendas.filter((v) => v.clienteId === c.id).reduce((s, v) => s + v.valor, 0))}</td></tr>`).join('')}</tbody></table>`;
+}
+
+const chave = (nome, ligado, texto = 'Ligado') => `<label class="chave"><input type="checkbox" name="${nome}" ${ligado ? 'checked' : ''}> ${texto}</label>`;
+function telaRegras() {
+  const r = estado.regras;
+  const passos = (tipo, unidade, rotuloTempo) => r[tipo].passos.map((p, i) => `<div class="passo"><label>${rotuloTempo}<input type="number" min="1" step="1" required name="${tipo}.${i}.${unidade}" value="${Number(p[unidade])}"></label><label>Mensagem ${i + 1}<textarea name="${tipo}.${i}.texto" required>${esc(p.texto)}</textarea></label></div>`).join('');
+  return `<div><h1>Regras da automação</h1><p class="suave">Nos textos, use {nome}, {produto}, {valor}, {empresa} e {link}.</p></div>
+  <form class="form" data-form="regras">
+    <section class="painel"><div class="cabeca"><h2>Comentário vira Direct</h2>${chave('comentario.ativo', r.comentario.ativo)}</div>
+      <label>Palavras que ativam (separadas por vírgula)<input name="comentario.palavras" value="${esc(r.comentario.palavras.join(', '))}"></label>
+      <div class="dupla"><label>Resposta pública<textarea name="comentario.publica" required>${esc(r.comentario.publica)}</textarea></label><label>Mensagem no Direct<textarea name="comentario.direct" required>${esc(r.comentario.direct)}</textarea></label></div>
+      <p class="suave pequeno">A Meta permite uma única mensagem no Direct para quem só comentou. Peça uma resposta nela: é isso que libera a conversa.</p></section>
+    <section class="painel"><div class="cabeca"><h2>Ponte para o WhatsApp</h2>${chave('ponte.ativo', r.ponte.ativo)}</div><label>Convite<textarea name="ponte.texto" required>${esc(r.ponte.texto)}</textarea></label><p class="suave pequeno">O {link} leva um código que junta os dois canais no mesmo cadastro.</p></section>
+    <section class="painel"><div class="cabeca"><h2>Atendimento automático</h2>${chave('atendimento.ativo', r.atendimento.ativo)}</div>
+      <div class="dupla"><label>Pausa depois que alguém da equipe responde (em horas)<input type="number" min="1" name="pausaHoras" required value="${Number(r.pausaHoras)}"></label>
+      <div class="dupla"><label>Envia a partir das<input type="number" min="0" max="22" name="horario.inicio" required value="${Number(r.horario.inicio)}"></label><label>Até as<input type="number" min="1" max="24" name="horario.fim" required value="${Number(r.horario.fim)}"></label></div></div>
+      <p class="suave pequeno">O horário vale para retomadas e reativações. Quem escreve recebe resposta a qualquer hora.</p></section>
+    <section class="painel"><div class="cabeca"><h2>Retomada de quem sumiu</h2>${chave('followup.ativo', r.followup.ativo)}</div>${passos('followup', 'horas', 'Após (horas)')}
+      <p class="suave pequeno">Até 24h da última mensagem do cliente o texto é livre. Depois, só pelo WhatsApp e com modelo aprovado pela Meta.</p></section>
+    <section class="painel"><div class="cabeca"><h2>Reativação de quem já comprou</h2>${chave('reativacao.ativo', r.reativacao.ativo)}</div>${passos('reativacao', 'dias', 'Após (dias)')}</section>
+    <p class="erro-form" role="alert"></p><div><button class="bt forte">Salvar regras</button></div>
+  </form>`;
+}
+
+function telaResultados() {
+  const t = agora();
+  const m = metricas(estado, t, periodo);
+  const origens = porOrigem(estado, t, periodo);
+  const fila = estado.conversoes.filter((c) => c.status === 'na fila');
+  return `<div class="cabeca"><h1>Resultados</h1><label>Período<select id="periodo">${[7, 30, 90].map((d) => `<option value="${d}" ${d === periodo ? 'selected' : ''}>Últimos ${d} dias</option>`).join('')}</select></label></div>
+  <section class="abertura"><div><p class="valor num">${dinheiro(m.recuperado)}</p><h2>recuperados, de ${dinheiro(m.faturamento)} vendidos</h2></div>
+    <dl class="fatos num"><div><dt>por retomada</dt><dd>${dinheiro(m.porFollowup)}</dd></div><div><dt>por reativação</dt><dd>${dinheiro(m.porReativacao)}</dd></div><div><dt>voltaram a responder</dt><dd>${m.voltaram}</dd></div></dl></section>
+  <p class="suave">Conta como recuperada a venda feita até 7 dias depois de o cliente responder a uma mensagem automática.</p>
+  <section class="painel"><h2>De onde veio o dinheiro</h2><div class="rolagem">${origens.length ? `<table class="num"><thead><tr><th>Origem</th><th class="dir">Contatos novos</th><th class="dir">Vendas</th><th class="dir">Faturamento</th></tr></thead><tbody>${origens.map((o) => `<tr><td>${esc(o.detalhe || o.tipo)}${o.detalhe ? `<br><span class="suave pequeno">${esc(o.tipo)}</span>` : ''}</td><td class="dir">${o.contatos}</td><td class="dir">${o.vendas}</td><td class="dir">${dinheiro(o.valor)}</td></tr>`).join('')}</tbody></table>` : '<p class="vazio">Nenhum contato ou venda neste período.</p>'}</div></section>
+  <div class="colunas"><section class="painel"><div class="cabeca"><h2>Resumo da semana</h2><button class="bt" data-acao="copiar-resumo">Copiar</button></div><pre>${esc(textoResumo(estado, t))}</pre><p class="suave pequeno">Gerado toda segunda às 9h. ${estado.resumos.length ? `Último: ${dataCurta(estado.resumos.at(-1).em)}.` : 'Nenhum gerado ainda.'}</p></section>
+  <section class="painel"><h2>Conversões para a Meta</h2><p>${fila.length ? `${contagem(fila.length, 'venda pronta', 'vendas prontas')} para enviar, somando ${dinheiro(fila.reduce((s, c) => s + c.valor, 0))}.` : 'Nenhuma venda na fila.'}</p><p class="suave">Ficam guardadas aqui até a integração com a Meta ser ligada.</p></section></div>`;
+}
+
+const linhaProduto = (p = { id: '', nome: '', preco: '', palavras: [] }) => `<div class="produto" data-id="${esc(p.id)}"><label>Produto<input data-c="nome" value="${esc(p.nome)}"></label><label>Preço (R$)<input data-c="preco" inputmode="decimal" value="${p.preco === '' ? '' : Number(p.preco).toFixed(2).replace('.', ',')}"></label><label>Outras palavras<input data-c="palavras" value="${esc(p.palavras.join(', '))}"></label><button type="button" class="bt" data-acao="tirar-linha">Remover</button></div>`;
+const linhaFaq = (f = { palavras: [], resposta: '' }) => `<div class="pergunta"><label>Quando falar de<input data-c="palavras" value="${esc(f.palavras.join(', '))}"></label><label>Responder<input data-c="resposta" value="${esc(f.resposta)}"></label><button type="button" class="bt" data-acao="tirar-linha">Remover</button></div>`;
+function telaAjustes() {
+  const e = estado.empresa;
+  const avisos = estado.avisos.slice(-12).reverse();
+  return `<h1>Ajustes</h1>
+  <div class="colunas"><section class="painel"><h2>Canais</h2><p class="suave">Simulados por enquanto. Desligue um para ver o aviso de falha e o reenvio.</p><ul class="lista">${Object.entries(CANAIS).map(([id, nome]) => `<li><div><b>${nome}</b><br><span class="selo ${estado.integracoes[id] ? 'verde' : 'erro'}">${estado.integracoes[id] ? 'Conectado (simulado)' : 'Fora do ar'}</span></div><button class="bt" data-acao="canal" data-canal="${id}">${estado.integracoes[id] ? 'Derrubar' : 'Reconectar'}</button></li>`).join('')}</ul></section>
+  <section class="painel"><div class="cabeca"><h2>Avisos</h2>${avisos.some((a) => !a.lido) ? '<button class="bt" data-acao="lidos">Marcar como lidos</button>' : ''}</div>${avisos.length ? `<ul class="lista">${avisos.map((a) => `<li><div>${a.nivel === 'erro' ? `<span class="selo ${a.lido ? '' : 'erro'}">Falha</span> ` : ''}${esc(a.texto)}<br><span class="suave pequeno">${dataHora(a.em)}</span></div></li>`).join('')}</ul>` : '<p class="vazio">Nenhum aviso.</p>'}</section></div>
+  <form class="form" data-form="empresa">
+    <section class="painel"><h2>Empresa</h2><div class="dupla"><label>Nome<input name="nome" required value="${esc(e.nome)}"></label><label>WhatsApp da loja (usado na ponte do Instagram)<input name="telefone" inputmode="tel" value="${esc(e.telefone)}"></label></div><label>Chave Pix<input name="pix" value="${esc(e.pix)}"></label></section>
+    <section class="painel"><h2>Produtos e preços</h2><div class="form" id="produtos">${estado.produtos.map(linhaProduto).join('')}</div><div><button type="button" class="bt" data-acao="mais-produto">Adicionar produto</button></div></section>
+    <section class="painel"><h2>Perguntas frequentes</h2><div class="form" id="faq">${estado.faq.map(linhaFaq).join('')}</div><div><button type="button" class="bt" data-acao="mais-faq">Adicionar pergunta</button></div></section>
+    <p class="erro-form" role="alert"></p><div><button class="bt forte">Salvar ajustes</button></div>
+  </form>
+  <section class="painel"><h2>Dados</h2><p class="suave">Tudo fica só neste navegador. Baixe uma cópia antes de limpar.</p><div class="linha-botoes"><button class="bt" data-acao="baixar">Baixar cópia</button><button class="bt" data-acao="restaurar">Restaurar cópia</button><button class="bt" data-acao="exemplo">Recarregar exemplo</button><button class="bt perigo" data-acao="zerar">Começar do zero</button></div><input type="file" id="arquivo" accept="application/json,.json" hidden></section>`;
+}
+
+// ---------- Janelas ----------
+function abrirJanela(titulo, corpo, { form, id = '', botao }) {
+  const j = $('#janela');
+  j.innerHTML = `<form class="form" data-form="${form}" data-id="${esc(id)}"><h2 id="janela-titulo">${titulo}</h2>${corpo}<p class="erro-form" role="alert"></p><div class="linha-botoes"><button class="bt forte">${botao}</button><button type="button" class="bt" data-acao="fechar">Cancelar</button></div></form>`;
+  if (!j.open) j.showModal();
+}
+function janelaSimular(c) {
+  const origens = ['comentario', 'story', 'direct', 'whatsapp', 'anuncio'];
+  const atual = c ? (c.canal === 'instagram' ? 'direct' : 'whatsapp') : 'comentario';
+  abrirJanela(c ? `Escrever como ${esc(M.rotulo(c))}` : 'Simular cliente', `
+    <label>Por onde chegou<select name="origem">${origens.map((o) => `<option value="${o}" ${o === atual ? 'selected' : ''}>${ORIGENS[o]}</option>`).join('')}</select></label>
+    <div class="dupla"><label>Nome<input name="nome" value="${esc(c?.nome || '')}"></label><label>@ do Instagram<input name="instagram" autocapitalize="none" value="${esc(c?.instagram || '')}"></label></div>
+    <div class="dupla"><label>Telefone com DDD<input name="telefone" inputmode="tel" value="${esc(telefone(c?.telefone))}"></label><label>Post, Story ou anúncio<input name="detalhe" placeholder="Ex.: Reels Vestido midi"></label></div>
+    <label>Tipo de mensagem<select name="formato"><option value="texto">Texto</option><option value="audio">Áudio</option><option value="imagem">Imagem</option></select></label>
+    <label>Mensagem<textarea name="texto" placeholder="Ex.: Qual o preço?"></textarea></label>`, { form: 'simular', botao: 'Enviar mensagem' });
+}
+const janelaValor = (c, form, titulo, botao) => abrirJanela(titulo, `<label>Valor (R$)<input name="valor" inputmode="decimal" required value="${c.valorOrcamento ? c.valorOrcamento.toFixed(2).replace('.', ',') : ''}"></label>`, { form, id: c.id, botao });
+const confirmar = (titulo, texto, form, botao, id) => abrirJanela(titulo, `<p>${texto}</p>`, { form, botao, id });
+
+/** Aceita 1.234,56, 1234,56 e 1234.56. */
+function lerValor(t) {
+  let s = String(t).replace(/[^\d.,]/g, '');
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  const n = s === '' ? NaN : Number(s);
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : NaN;
+}
+const palavras = (t) => t.split(',').map((p) => p.trim()).filter(Boolean);
+
+// ---------- Ações ----------
+let tempoRecado;
+function recado(t) { $('#recado').textContent = t; clearTimeout(tempoRecado); tempoRecado = setTimeout(() => { $('#recado').textContent = ''; }, 5000); }
+function gravar(opcoes) {
+  estado.agora = Math.max(estado.agora, agora());
+  const ok = salvar(estado);
+  desenhar(opcoes);
+  if (!ok) recado('Não consegui salvar neste navegador. Baixe uma cópia em Ajustes.');
+}
+function trocarEstado(novo) { estado = novo; salto = estado.agora - Date.now(); selecionado = null; gravar(); }
+function abrirConversa(id) {
+  selecionado = id;
+  if (rota() === 'conversas') desenhar({ rolar: true }); else location.hash = 'conversas';
+}
+
+const ACOES = {
+  avancar(b) {
+    const antes = estado.mensagens.length;
+    salto += Number(b.dataset.h) * HORA;
+    M.avancar(estado, agora());
+    gravar();
+    const n = estado.mensagens.length - antes;
+    recado(n ? `${contagem(n, 'mensagem automática enviada', 'mensagens automáticas enviadas')} nesse período.` : 'Nenhuma mensagem automática nesse período.');
+  },
+  simular: () => janelaSimular(),
+  falar: (b, c) => janelaSimular(c),
+  abrir: (b) => abrirConversa(b.dataset.id),
+  voltar() { selecionado = null; desenhar(); },
+  pausar(b, c) { M.pausar(estado, c.id, agora()); gravar(); },
+  retomar(b, c) {
+    if (c.saiu) return confirmar('Religar automação?', 'Esta pessoa pediu para não receber mensagens. Religue só se ela autorizou de novo.', 'religar', 'Religar', c.id);
+    M.retomar(estado, c.id, agora()); gravar();
+  },
+  cobrar: (b, c) => janelaValor(c, 'cobrar', 'Enviar resumo e Pix', 'Enviar'),
+  vender: (b, c) => janelaValor(c, 'vender', 'Registrar venda', 'Registrar'),
+  editar: (b, c) => abrirJanela('Editar cadastro', `<label>Nome<input name="nome" value="${esc(c.nome)}"></label><label>@ do Instagram<input name="instagram" autocapitalize="none" value="${esc(c.instagram)}"></label><label>Telefone com DDD<input name="telefone" inputmode="tel" value="${esc(telefone(c.telefone))}"></label><div><button type="button" class="link" style="color:var(--erro)" data-acao="excluir" data-id="${esc(c.id)}">Excluir cliente e conversa</button></div>`, { form: 'editar', id: c.id, botao: 'Salvar' }),
+  excluir: (b, c) => confirmar('Excluir cliente?', `Apaga o cadastro, a conversa e as vendas de ${esc(M.rotulo(c))}. Não dá para desfazer.`, 'excluir', 'Excluir', c.id),
+  antigo: () => abrirJanela('Adicionar cliente antigo', '<p class="suave">Entra na reativação conforme a data da última compra.</p><label>Nome<input name="nome" required></label><label>Telefone com DDD<input name="telefone" inputmode="tel" required></label><div class="dupla"><label>Última compra<input type="date" name="data" required></label><label>Valor (R$)<input name="valor" inputmode="decimal"></label></div>', { form: 'antigo', botao: 'Adicionar' }),
+  canal(b) { const c = b.dataset.canal; M.mudarIntegracao(estado, c, !estado.integracoes[c], agora()); gravar(); },
+  lidos() { estado.avisos.forEach((a) => { a.lido = true; }); gravar(); },
+  'mais-produto': () => $('#produtos').insertAdjacentHTML('beforeend', linhaProduto()),
+  'mais-faq': () => $('#faq').insertAdjacentHTML('beforeend', linhaFaq()),
+  'tirar-linha': (b) => b.parentElement.remove(),
+  async 'copiar-resumo'() {
+    try { await navigator.clipboard.writeText(textoResumo(estado, agora())); recado('Resumo copiado.'); } catch { recado('O navegador bloqueou a cópia. Selecione o texto e copie.'); }
+  },
+  baixar() {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(estado, null, 2)], { type: 'application/json' }));
+    a.download = `recupera-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  },
+  restaurar: () => $('#arquivo').click(),
+  exemplo: () => confirmar('Recarregar exemplo?', 'Os dados atuais serão trocados pela loja fictícia.', 'exemplo', 'Recarregar'),
+  zerar: () => confirmar('Começar do zero?', 'Apaga clientes, conversas, vendas, produtos e regras deste navegador.', 'zerar', 'Apagar tudo'),
+  fechar: () => $('#janela').close(),
+};
+
+/** Cada formulário devolve {erro}, ou nada se deu certo. */
+const FORMS = {
+  responder(d, id) { selecionado = id; const r = M.responderManual(estado, id, d.texto, agora()); if (r.erro) recado(r.erro); return r; },
+  simular(d) {
+    if (d.formato === 'texto' && !d.texto.trim()) return { erro: 'Escreva a mensagem.' };
+    const r = M.receber(estado, { ...d, texto: d.texto.trim(), detalhe: d.detalhe.trim() }, agora());
+    if (r.erro) return r;
+    if (r.ignorado) { recado(r.ignorado); return {}; }
+    selecionado = r.cliente.id;
+    if (rota() !== 'conversas') location.hash = 'conversas';
+  },
+  cobrar: (d, id) => M.enviarCobranca(estado, id, lerValor(d.valor), agora()),
+  vender(d, id) {
+    const r = M.registrarVenda(estado, id, lerValor(d.valor), agora());
+    if (!r.erro) recado(r.venda.recuperada ? 'Venda registrada como recuperada pela automação.' : 'Venda registrada.');
+    return r;
+  },
+  editar(d, id) {
+    const r = M.editarCliente(estado, id, { ...d, confirmarUniao: d.confirmar === 'sim' }, agora());
+    if (r.duplicado) {
+      abrirJanela('Unir cadastros?', `<p>${esc(M.rotulo(r.duplicado))} já usa esse contato. Unir junta as conversas e as compras em um cadastro só e não dá para desfazer.</p>${['nome', 'instagram', 'telefone'].map((k) => `<input type="hidden" name="${k}" value="${esc(d[k])}">`).join('')}<input type="hidden" name="confirmar" value="sim">`, { form: 'editar', id, botao: 'Unir' });
+      return { manter: true };
+    }
+    if (r.cliente && selecionado) selecionado = r.cliente.id;
+    return r;
+  },
+  excluir(d, id) { M.excluirCliente(estado, id); if (selecionado === id) selecionado = null; },
+  religar(d, id) { M.retomar(estado, id, agora()); },
+  antigo(d) {
+    const valor = d.valor.trim() ? lerValor(d.valor) : 0;
+    if (Number.isNaN(valor)) return { erro: 'Valor inválido.' };
+    return M.adicionarAntigo(estado, { ...d, valor, compraEm: new Date(`${d.data}T12:00:00`).getTime() }, agora());
+  },
+  regras(d) {
+    const r = estado.regras;
+    if (Number(d['horario.inicio']) >= Number(d['horario.fim'])) return { erro: 'O horário final precisa ser depois do inicial.' };
+    for (const [tipo, u] of [['followup', 'horas'], ['reativacao', 'dias']]) {
+      const tempos = r[tipo].passos.map((p, i) => Number(d[`${tipo}.${i}.${u}`]));
+      if (tempos.some((t, i) => i && t <= tempos[i - 1])) return { erro: `Em ${tipo === 'followup' ? 'Retomada' : 'Reativação'}, cada mensagem precisa sair depois da anterior.` };
+    }
+    for (const k of ['comentario', 'ponte', 'atendimento', 'followup', 'reativacao']) r[k].ativo = d[`${k}.ativo`] === 'on';
+    r.comentario.palavras = palavras(d['comentario.palavras']);
+    r.comentario.publica = d['comentario.publica'];
+    r.comentario.direct = d['comentario.direct'];
+    r.ponte.texto = d['ponte.texto'];
+    r.pausaHoras = Number(d.pausaHoras);
+    r.horario = { inicio: Number(d['horario.inicio']), fim: Number(d['horario.fim']) };
+    for (const [tipo, u] of [['followup', 'horas'], ['reativacao', 'dias']]) r[tipo].passos = r[tipo].passos.map((p, i) => ({ [u]: Number(d[`${tipo}.${i}.${u}`]), texto: d[`${tipo}.${i}.texto`] }));
+    recado('Regras salvas.');
+  },
+  empresa(d) {
+    const ler = (el) => Object.fromEntries([...el.querySelectorAll('[data-c]')].map((i) => [i.dataset.c, i.value.trim()]));
+    const produtos = [...document.querySelectorAll('.produto')].map((el) => ({ id: el.dataset.id || `p${++estado.seq}n`, ...ler(el) })).filter((p) => p.nome || p.preco);
+    for (const p of produtos) {
+      p.preco = lerValor(p.preco);
+      if (!p.nome || !(p.preco > 0)) return { erro: 'Cada produto precisa de nome e de um preço maior que zero.' };
+      p.palavras = palavras(p.palavras);
+    }
+    const faq = [...document.querySelectorAll('.pergunta')].map(ler).map((f) => ({ palavras: palavras(f.palavras), resposta: f.resposta })).filter((f) => f.palavras.length || f.resposta);
+    if (faq.some((f) => !f.palavras.length || !f.resposta)) return { erro: 'Cada pergunta precisa das palavras e da resposta.' };
+    Object.assign(estado, { empresa: { nome: d.nome.trim(), telefone: d.telefone.trim(), pix: d.pix.trim() }, produtos, faq });
+    recado('Ajustes salvos.');
+  },
+  exemplo() { trocarEstado(criarExemplo()); },
+  zerar() { trocarEstado(novoEstado(Date.now())); location.hash = 'ajustes'; recado('Pronto. Comece pelo nome da empresa e pelos produtos.'); },
+};
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-acao]');
+  if (b) ACOES[b.dataset.acao]?.(b, b.dataset.id && M.acharCliente(estado, b.dataset.id));
+});
+document.addEventListener('submit', (e) => {
+  const f = e.target.closest('[data-form]');
+  if (!f) return;
+  e.preventDefault();
+  M.avancar(estado, agora());
+  const r = FORMS[f.dataset.form](Object.fromEntries(new FormData(f)), f.dataset.id) || {};
+  if (r.erro) { const el = f.querySelector('.erro-form'); if (el) el.textContent = r.erro; return; }
+  if (r.manter) return;
+  if ($('#janela').open) $('#janela').close();
+  gravar({ rolar: true });
+});
+document.addEventListener('input', (e) => { if (e.target.id === 'busca') { busca = e.target.value; $('#tabela').innerHTML = tabelaClientes(); } });
+document.addEventListener('change', async (e) => {
+  if (e.target.id === 'periodo') { periodo = Number(e.target.value); desenhar(); }
+  if (e.target.id === 'arquivo' && e.target.files[0]) {
+    try { trocarEstado(validar(JSON.parse(await e.target.files[0].text()))); recado('Cópia restaurada.'); } catch (erro) { recado(erro instanceof SyntaxError ? 'Esse arquivo não é uma cópia válida.' : erro.message); }
+    e.target.value = '';
+  }
+});
+window.addEventListener('hashchange', () => { if (rota() !== 'conversas') selecionado = null; desenhar({ rolar: true }); window.scrollTo(0, 0); });
+
+setInterval(() => {
+  M.avancar(estado, agora());
+  salvar(estado);
+  // Não redesenha por cima de quem está digitando.
+  if ($('#janela').open || document.activeElement?.matches('#tela input, #tela textarea, #tela select') || ['automacoes', 'ajustes'].includes(rota()) || $('.escrever textarea')?.value) desenharBarra(); else desenhar();
+}, 30e3);
+
+gravar({ rolar: true });
