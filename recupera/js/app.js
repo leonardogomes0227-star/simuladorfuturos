@@ -88,6 +88,57 @@ function desenharBarra() {
     <button class="bt" data-acao="simular">Simular cliente</button><a class="bt forte" href="#demonstracao">Ver funcionando</a>`;
 }
 
+// ---------- Teste guiado: a mesma automação, uma etapa por clique ----------
+const ROTEIRO = [
+  ['Receber um cliente', 'Alguém pergunta o preço no WhatsApp. O sistema responde na hora.'],
+  ['Deixar ele sumir', 'O relógio pula até a hora do lembrete, que sai sozinho.'],
+  ['Fazer ele voltar', 'O cliente responde ao lembrete e pede para comprar.'],
+  ['Fechar a venda', 'Você registra a venda, e ela conta como recuperada.'],
+];
+function guia() {
+  if (aberta || !estado.produtos.length) return '';
+  const { passo = 0, clienteId } = estado.teste || {};
+  const c = clienteId && M.acharCliente(estado, clienteId);
+  if (passo && !c) return guiaCorpo(0);
+  return guiaCorpo(passo);
+}
+function guiaCorpo(passo) {
+  const fim = passo >= ROTEIRO.length;
+  const [nome, texto] = fim ? ['Venda recuperada', 'O valor já entrou em Hoje e em Resultados.'] : ROTEIRO[passo];
+  return `<section class="guia" aria-label="Teste você mesmo"><ol>${ROTEIRO.map(([n], i) => `<li class="${i < passo ? 'feito' : ''}" ${i === passo ? 'aria-current="step"' : ''}>${n}</li>`).join('')}</ol>
+    <div class="guia-agora"><p><b>${fim ? nome : `Teste você mesmo: ${nome.toLowerCase()}`}</b><br>${texto}</p><span class="linha-botoes">${fim ? '<a class="bt forte" href="#resultados">Ver resultados</a><button class="bt" data-acao="testar" data-passo="0">Testar de novo</button>' : `<button class="bt forte" data-acao="testar" data-passo="${passo}">${nome}</button>`}</span></div></section>`;
+}
+function testar(passo) {
+  const p = estado.produtos[0];
+  const contato = { nome: 'Bia Teste', telefone: '11900009999', origem: 'whatsapp', detalhe: '' };
+  if (passo === 0) {
+    const velho = estado.teste && M.acharCliente(estado, estado.teste.clienteId);
+    if (velho) M.excluirCliente(estado, velho.id);
+    const r = M.receber(estado, { ...contato, texto: `${p.nome}: quanto custa?` }, agora());
+    if (r.erro || r.ignorado) return r.erro || r.ignorado;
+    estado.teste = { clienteId: r.cliente.id };
+  }
+  const c = M.acharCliente(estado, estado.teste.clienteId);
+  if (passo === 1) {
+    if (c.pausado) M.retomar(estado, c.id, agora());
+    const a = M.proximaAcao(estado, c);
+    if (a?.tipo !== 'followup') return 'Os lembretes estão desligados. Ligue em Regras.';
+    salto += Math.max(0, a.quando - agora());
+    M.avancar(estado, agora());
+  }
+  if (passo === 2) {
+    const r = M.receber(estado, { ...contato, texto: SEGMENTOS[estado.segmento || 'varejo'].fechar }, agora());
+    if (r.erro || r.ignorado) return r.erro || r.ignorado;
+  }
+  if (passo === 3) {
+    const r = M.registrarVenda(estado, c.id, c.valorOrcamento || p.preco, agora());
+    if (r.erro) return r.erro;
+  }
+  estado.teste.passo = passo + 1;
+  selecionado = c.id;
+  return '';
+}
+
 function telaHoje() {
   const t = agora();
   const m = metricas(estado, t, 30);
@@ -103,7 +154,7 @@ function telaHoje() {
   const emJogo = calados.reduce((s, c) => s + (c.valorOrcamento || 0), 0);
   const esperando = estado.clientes.filter((c) => c.precisaHumano).sort((a, b) => a.ultimaInteracaoEm - b.ultimaInteracaoEm);
   const proximos = estado.clientes.map((c) => ({ c, a: M.proximaAcao(estado, c) })).filter((x) => x.a && ['followup', 'reativacao'].includes(x.a.tipo) && escolherCanal(x.c, x.a.quando)).sort((x, y) => x.a.quando - y.a.quando).slice(0, 6);
-  return `
+  return `${guia()}
   <section class="abertura">
     <div class="manchete"><div><p class="valor num">${dinheiro(m.recuperado)}</p><h1>voltaram do vácuo nos últimos 30 dias</h1></div>
     <dl class="fatos num">
@@ -151,7 +202,7 @@ function telaConversas() {
   if (!lista.length) return `<h1>Conversas</h1><section class="painel"><p>Nenhuma conversa ainda. Simule um cliente para ver o atendimento funcionando.</p><div><button class="bt forte" data-acao="simular">Simular cliente</button></div></section>`;
   const aberto = M.acharCliente(estado, selecionado);
   const c = aberto || lista[0];
-  return `<h1>Conversas</h1><div class="chat ${aberto ? 'aberto' : ''}">
+  return `<h1>Conversas</h1>${estado.teste?.clienteId === c.id ? guia() : ''}<div class="chat ${aberto ? 'aberto' : ''}">
     <aside aria-label="Lista de conversas">${lista.map((x) => {
       const u = M.mensagensDe(estado, x.id).at(-1);
       return `<button class="contato" data-acao="abrir" data-id="${esc(x.id)}" ${x === c ? 'aria-current="true"' : ''}>${avatar(x)}<span class="resumo"><b><span>${esc(M.rotulo(x))}</span><time>${duracao(Math.max(0, agora() - u.em))}</time></b><span class="previa">${u.formato !== 'texto' && u.autor === 'cliente' ? (u.formato === 'audio' ? 'Áudio: ' : 'Foto') : ''}${u.autor === 'cliente' ? '' : u.autor === 'humano' ? 'Equipe: ' : 'Auto: '}${esc(u.texto)}</span>${x.precisaHumano ? '<span><span class="selo alerta">Esperando você</span></span>' : ''}</span></button>`;
@@ -321,6 +372,13 @@ const ACOES = {
     gravar();
     const n = estado.mensagens.length - antes;
     recado(n ? `${contagem(n, 'mensagem automática enviada', 'mensagens automáticas enviadas')} nesse período.` : 'Nenhuma mensagem automática nesse período.');
+  },
+  testar(b) {
+    M.avancar(estado, agora());
+    const erro = testar(Number(b.dataset.passo));
+    gravar({ rolar: true });
+    if (erro) { recado(erro); return; }
+    if (rota() !== 'conversas') location.hash = 'conversas';
   },
   simular: () => janelaSimular(),
   falar: (b, c) => janelaSimular(c),

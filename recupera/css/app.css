@@ -191,3 +191,7 @@ input[type=color] { padding: 4px !important; cursor: pointer; } .bt:disabled { o
 .entrada { max-width: 400px; margin: 9vh auto 0; padding: 0 4px; } .entrada > .link, .entrada > .bt { justify-self: start; }
 [hidden] { display: none !important; }
 .entrada .marca { color: var(--tinta); padding: 0; margin-bottom: 10px; } #conexoes .lista li, #janela .lista li { justify-content: space-between; }
+.guia { background: var(--tinta); color: #fff; border-radius: 14px; padding: 18px 20px; display: grid; gap: 16px; }
+.guia ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; } .guia li { border-top: 4px solid #4a4e54; padding-top: 7px; font-size: 13.5px; color: #c3c7cb; } .guia li.feito { border-color: var(--menta); } .guia li[aria-current] { border-color: #fff; color: #fff; font-weight: 600; }
+.guia .bt { color: var(--tinta); justify-content: center; text-align: center; } .guia-agora { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; } .guia-agora p { margin: 0; color: #d6d9dc; flex: 1 1 300px; } .guia-agora b { color: #fff; font-size: 18px; } .guia .bt.forte { background: var(--menta); border-color: var(--menta); color: var(--tinta); }
+@media (max-width: 760px) { .guia li { font-size: 12px; } .guia .linha-botoes, .guia .bt { width: 100%; } }

@@ -1,4 +1,4 @@
-/* e2f103cf3c gerado por npm run juntar */
+/* 47434ccb26 gerado por npm run juntar */
 // js/modelo.js
 var HORA = 36e5;
 var DIA = 24 * HORA;
