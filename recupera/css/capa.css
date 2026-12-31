@@ -8,7 +8,7 @@
 #capa h3 { font-size: 27px; line-height: 1.1; letter-spacing: -.025em; font-weight: 700; }
 #capa section { padding: 110px var(--lado); scroll-margin-top: 56px; } .s-nota { font-size: 15px; color: var(--suave); }
 .s-bt { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 18px; border-radius: 99px; border: 2px solid var(--tinta); background: var(--tinta); color: #fff; font-weight: 600; font-size: 16px; text-decoration: none; cursor: pointer; white-space: nowrap; }
-.s-topo { gap: 12px !important; } @media (max-width: 640px) { .s-topo-zap { display: none; } }
+.s-topo { gap: 12px !important; } .s-topo nav button { white-space: nowrap; } @media (min-width: 1001px) and (max-width: 1240px), (max-width: 640px) { .s-topo-zap { display: none; } }
 .s-bt.grande { min-height: 58px; padding: 12px 28px; font-size: 18px; } .s-bt.vazado { background: none; color: var(--tinta); } .s-bt:hover { background: #fff; color: var(--tinta); } .s-bt.vazado:hover { background: var(--tinta); color: #fff; }
 
 .s-topo { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 24px; padding: 11px var(--lado); background: #fff; } .s-marca { font-size: 25px; font-weight: 700; letter-spacing: -.04em; text-decoration: none; color: inherit; margin-right: auto; display: flex; gap: 10px; align-items: center; } .logo { width: 34px; height: 34px; flex: none; }
