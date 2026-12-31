@@ -1,0 +1,5 @@
+project_id = "recupera"
+
+[functions.recupera]
+# A Meta chama sem login. A função confere assinatura, segredo ou sessão em cada rota.
+verify_jwt = false

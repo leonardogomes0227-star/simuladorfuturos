@@ -15,7 +15,7 @@ export function telaCampanhas(estado, agora) {
     const r = resultado(estado, k);
     return `<li class="campanha"><div><b>${esc(k.nome)}</b><br><span class="suave">${dataHora(k.em)}</span><p class="citacao">${esc(k.texto)}</p></div>
       <dl class="fatos num"><div><dt>enviadas</dt><dd>${k.enviadas}</dd></div><div><dt>voltaram</dt><dd>${r.voltaram}</dd></div><div><dt>vendas</dt><dd>${r.vendas}</dd></div><div><dt>faturado</dt><dd>${dinheiro(r.valor)}</dd></div></dl>
-      ${!r.voltaram && k.enviadas && agora - k.em < 7 * DIA ? `<button class="bt" data-acao="respostas" data-campanha="${esc(k.id)}">Simular respostas</button>` : ''}</li>`;
+      ${!estado.nuvem && !r.voltaram && k.enviadas && agora - k.em < 7 * DIA ? `<button class="bt" data-acao="respostas" data-campanha="${esc(k.id)}">Simular respostas</button>` : ''}</li>`;
   }).join('')}</ul>` : '<p class="vazio">Nenhuma campanha enviada ainda. Escolha um grupo acima para começar.</p>'}</section>`;
 }
 

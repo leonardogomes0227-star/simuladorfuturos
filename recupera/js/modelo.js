@@ -82,12 +82,16 @@ export function contem(texto, palavras) {
   const alvo = limpo(texto);
   return palavras.some((p) => limpo(p).trim() && alvo.includes(limpo(p)));
 }
+/** Relógio de parede da loja: leia com getUTC*. Sem fuso definido, vale o do aparelho. */
+export const deslocamento = (estado, t) => (Number.isFinite(estado.empresa.fuso) ? estado.empresa.fuso * HORA : -new Date(t).getTimezoneOffset() * 60e3);
 export const igualA = (texto, frases) => frases.some((f) => limpo(f) === limpo(texto));
 
 /** Telefone só com dígitos e com o 55 na frente. Vazio se não parecer telefone. */
 export function normalizarTelefone(t) {
-  const d = String(t ?? '').replace(/\D/g, '');
-  if (d.length === 10 || d.length === 11) return `55${d}`;
+  let d = String(t ?? '').replace(/\D/g, '');
+  if (d.length === 10 || d.length === 11) d = `55${d}`;
+  // O WhatsApp ainda informa celulares antigos sem o 9: sem isto, a mesma pessoa viraria dois cadastros.
+  if (/^55\d\d[6-9]\d{7}$/.test(d)) d = `${d.slice(0, 4)}9${d.slice(4)}`;
   return d.length >= 12 && d.length <= 15 ? d : '';
 }
 export const normalizarInstagram = (t) => String(t ?? '').trim().replace(/^@/, '').toLowerCase();

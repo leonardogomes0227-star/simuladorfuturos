@@ -1,0 +1,36 @@
+const {chromium}=require('playwright');const crypto=require('crypto');const {ANON,SERV}=process.env;const B='http://localhost:5000';const D=require('os').tmpdir()+'/recupera-';
+const J=async(u,b,t,h)=>(await fetch(B+u,{method:'POST',headers:{apikey:ANON,'content-type':'application/json',authorization:'Bearer '+(t||ANON),...h},body:typeof b==='string'?b:JSON.stringify(b)})).json().catch(()=>null);
+const R=Date.now().toString(36),mail=`dona${R}@t.com`;let n=0;
+const aviso=(txt,from)=>{const x=JSON.stringify({object:'whatsapp_business_account',entry:[{changes:[{field:'messages',value:{metadata:{phone_number_id:'111111'},contacts:[{profile:{name:'Ana Lima'},wa_id:from}],messages:[{id:`t${n++}${R}`,from,timestamp:String(Date.now()/1000|0),type:'text',text:{body:txt}}]}}]}]});return J('/functions/v1/recupera/meta',x,null,{'x-hub-signature-256':'sha256='+crypto.createHmac('sha256','appsec').update(x).digest('hex')})};
+const ok=(a,c,x='')=>console.log(c?'ok   ':'FALHA',a,c?'':x);
+(async()=>{require('child_process').execFileSync('psql',['-qX','-h','127.0.0.1','-p','5433','-U','postgres','-c','delete from lojas']);
+await fetch('http://localhost:5001/_zerar');
+await J('/auth/v1/admin/users',{email:mail,email_confirm:true},SERV);
+const link=await J('/auth/v1/admin/generate_link',{type:'recovery',email:mail},SERV);
+const b=await chromium.launch();const c=await b.newContext({viewport:{width:1280,height:850},timezoneId:'America/Campo_Grande',locale:'pt-BR'});const p=await c.newPage();const er=[];p.on('pageerror',e=>er.push(e.message));p.on('dialog',d=>d.accept());p.setDefaultTimeout(6000);
+try{
+ await p.goto(B+'/#entrar');await p.fill('[name=email]',mail);await p.fill('[name=senha]','errada123');await p.click('.bt.forte');await p.waitForFunction(()=>/errados/.test(document.querySelector('.erro-form').textContent));ok('senha errada avisa',1);await p.screenshot({path:D+'1-entrar.png'});
+ await p.goto(link.action_link.replace(':5000/verify',':5000/auth/v1/verify'));await p.waitForSelector('text=Crie sua senha');ok('link do convite abre criar senha, sem token no endereço',!(await p.url()).includes('access_token'));
+ await p.fill('[name=senha]','minha-senha-9');await p.click('.bt.forte');await p.waitForSelector('text=Cadastre sua loja');
+ await p.fill('[name=nome]','Doce <b>Bia</b>');await p.click('.bt.forte');await p.waitForSelector('text=Conexões');await p.waitForSelector('text=Não conectado');
+ ok('sem botões de simulação',!(await p.innerText('body')).match(/Simular|Avançar|fictíci/));ok('fuso certo',await p.inputValue('[name=fuso]')==='-4');
+ await p.click('[data-acao=mais-produto]');await p.fill('.produto [data-c=nome]','Vestido midi');await p.fill('.produto [data-c=preco]','159,90');await p.fill('.produto [data-c=palavras]','vestido');await p.fill('[name=pix]','bia@pix');await p.click('text=Salvar ajustes');await p.waitForFunction(()=>/salvos/.test(document.querySelector('#recado').textContent));
+ await p.click('[data-acao=conectar][data-canal=whatsapp]');await p.fill('[name=id]','999999');await p.fill('[name=waba]','333333');await p.fill('[name=token]','t'.repeat(30));await p.click('#janela .bt.forte');await p.waitForFunction(()=>/não pertence/.test(document.querySelector('#janela .erro-form').textContent));ok('erro de conexão aparece na janela',1);
+ await p.fill('[name=id]','111111');await p.click('#janela .bt.forte');await p.waitForSelector('text=Conectado: +55 67');await p.screenshot({path:D+'2-ajustes.png',fullPage:true});
+ await p.click('[data-acao=modelos]');await p.waitForSelector('#janela .selo');await p.screenshot({path:D+'3-modelos.png'});await p.click('#janela .bt.forte');
+ await p.goto(B+'/#conversas');await aviso('Qual o preço do vestido?','5567988887777');await p.waitForSelector('text=Ana Lima',{timeout:14000});await p.click('[data-acao=abrir]');await p.waitForSelector('.msg.automacao');ok('mensagem real chega sozinha na tela',/159,90/.test(await p.innerText('.mensagens')));
+ await p.fill('.escrever textarea','Oi Ana, é a Bia!');await aviso('tem no P?','5567988887777');await p.waitForTimeout(9000);ok('não apaga o que está sendo digitado',await p.inputValue('.escrever textarea')==='Oi Ana, é a Bia!');
+ await p.click('.escrever .bt');await p.waitForFunction(()=>/é a Bia/.test(document.querySelector('.mensagens').innerText)&&/tem no P/.test(document.querySelector('.mensagens').innerText));ok('resposta entra junto com a mensagem que chegou no meio',1);
+ await p.waitForFunction(()=>!/Enviando/.test(document.querySelector('.mensagens').innerText),null,{timeout:12000});const e=await(await fetch('http://localhost:5001/_est')).json();ok('resposta da equipe saiu',e.enviados.at(-1).c.text?.body==='Oi Ana, é a Bia!',JSON.stringify(e.enviados.at(-1)));
+ await p.screenshot({path:D+'4-conversa.png'});
+ await p.click('text=Registrar venda');await p.fill('[name=valor]','159,90');await p.click('#janela .bt.forte');await p.waitForFunction(()=>!document.querySelector('#janela').open);
+ for(const h of ['hoje','clientes','campanhas','fluxos','resultados','automacoes']){await p.goto(B+'/#'+h);await p.waitForTimeout(250);const t=await p.innerText('body');if(/Simular|fictíci|undefined|NaN/.test(t))ok('tela '+h,0,t.match(/.{20}(Simular|fictíci|undefined|NaN).{20}/)?.[0])}ok('todas as telas abrem com dados reais',1);
+ await p.fill('[name="ponte.texto"]','Me chama no zap: {link}');await p.click('text=Salvar regras');await p.waitForFunction(()=>/Regras salvas/.test(document.querySelector('#recado').textContent));
+ await p.reload();await p.waitForSelector('[name="ponte.texto"]');ok('recarregou e continua logada e salva',(await p.inputValue('[name="ponte.texto"]')).startsWith('Me chama'));
+ await p.click('[data-acao=nova-loja]');await p.fill('#janela [name=nome]','Loja Dois');await p.click('#janela .bt.forte');await p.waitForSelector('#loja');ok('segunda loja',(await p.innerText('.relogio b'))==='Loja Dois');
+ await p.selectOption('#loja',{label:'Doce <b>Bia</b>'});await p.waitForFunction(()=>/Doce/.test(document.querySelector('.relogio b').textContent));
+ await p.setViewportSize({width:375,height:740});await p.goto(B+'/#ajustes');await p.waitForTimeout(600);ok('sem sobra lateral no celular',await p.evaluate(()=>document.documentElement.scrollWidth<=375),await p.evaluate(()=>document.documentElement.scrollWidth));await p.screenshot({path:D+'5-celular.png'});
+ await p.click('[data-acao=sair]');await p.waitForSelector('.s-abre');await p.goto(B+'/#hoje');await p.waitForSelector('text=Simular cliente');ok('saiu: volta a demonstração, sem dados da loja',!(await p.innerText('body')).includes('Doce'));
+ ok('nada da loja ficou no navegador',!(await p.evaluate(()=>JSON.stringify(localStorage))).includes('5567988887777'));
+}catch(e){ok('fluxo',0,e.message.slice(0,500));await p.screenshot({path:D+'erro.png'})}
+console.log('ERROS',er);await b.close()})();

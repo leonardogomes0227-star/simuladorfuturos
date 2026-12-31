@@ -1,4 +1,5 @@
-// Junta js/ e css/ em js/site.js e css/site.css, que são os arquivos que o site carrega.
+// Junta js/ e css/ em js/site.js e css/site.css, que são os arquivos que o site carrega,
+// e o motor em supabase/functions/recupera/motor.js, que o servidor usa.
 // Rode `npm run juntar` depois de mudar qualquer arquivo de js/ ou css/; o teste avisa se esquecer.
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -22,6 +23,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const js = esbuild(['js/app.js', '--bundle', '--minify', '--format=esm', '--target=es2022', '--charset=utf8']);
   const css = esbuild(['--loader=css', '--minify', '--charset=utf8'], ESTILOS.map((f) => readFileSync(pasta + f, 'utf8')).join('\n'));
   writeFileSync(`${pasta}js/site.js`, `/* ${v} */\n${js}`);
+  // O servidor usa o mesmo motor do painel.
+  const motor = esbuild(['--bundle', '--format=esm', '--target=es2022', '--charset=utf8'], "export * from './js/motor.js'; export { normalizarTelefone } from './js/modelo.js'; export { pediuParaSair } from './js/atendente.js';");
+  writeFileSync(`${pasta}../supabase/functions/recupera/motor.js`, `/* ${v} gerado por npm run juntar */\n${motor}`);
   writeFileSync(`${pasta}css/site.css`, `/* ${v} */\n${css}`);
   const pagina = readFileSync(`${pasta}index.html`, 'utf8').replace(/(site\.(?:js|css))\?v=\w*/g, `$1?v=${v}`);
   writeFileSync(`${pasta}index.html`, pagina);

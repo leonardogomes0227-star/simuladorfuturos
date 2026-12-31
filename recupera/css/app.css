@@ -187,3 +187,7 @@ input[type=color] { padding: 4px !important; cursor: pointer; } .bt:disabled { o
   .empresas thead { display: none; } .empresas tr { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 14px 0; border-bottom: 1px solid var(--linha); } .empresas td { padding: 0; border: 0; } .empresas td:nth-child(3), .empresas td:nth-child(5) { display: none; } .empresas td:nth-child(2) { text-align: right; } .empresas td:nth-child(4) { text-align: left; font-weight: 600; }
 }
 @media (prefers-reduced-motion: no-preference) { .no.aceso { animation: acender .35s calc(var(--ordem) * .13s) backwards; } @keyframes acender { from { background: #2a2e32; color: #dcdfdb; } } }
+.em-entrada { display: block; } .em-entrada > .topo, .em-entrada #barra { display: none; }
+.entrada { max-width: 400px; margin: 9vh auto 0; padding: 0 4px; } .entrada > .link, .entrada > .bt { justify-self: start; }
+[hidden] { display: none !important; }
+.entrada .marca { color: var(--tinta); padding: 0; margin-bottom: 10px; } #conexoes .lista li, #janela .lista li { justify-content: space-between; }

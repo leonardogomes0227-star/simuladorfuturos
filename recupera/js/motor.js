@@ -1,6 +1,6 @@
 // Regras do sistema: entrada, cadastro único, retomada, reativação, pausa e venda.
 // Funções sem DOM que alteram o `estado` recebido; o horário sempre vem de fora.
-import { HORA, DIA, INTENCOES, ORIGENS, contem, normalizarTelefone, normalizarInstagram, preencher, dinheiro } from './modelo.js';
+import { HORA, DIA, INTENCOES, ORIGENS, contem, normalizarTelefone, normalizarInstagram, preencher, dinheiro, deslocamento } from './modelo.js';
 import { responder, pediuParaSair, acharProduto, resumoPedido } from './atendente.js';
 import { entregar, escolherCanal } from './canais.js';
 import { textoResumo } from './metricas.js';
@@ -32,7 +32,9 @@ export function rastrear(estado, execucao) {
 function criarCliente(estado, dados, agora) {
   const c = {
     id: novoId(estado, 'c'), codigo: novoCodigo(estado),
-    nome: '', instagram: '', telefone: '', origem: { tipo: 'whatsapp', detalhe: '' },
+    nome: '', instagram: '', telefone: '',
+    ig: '', wa: '', // identificadores da Meta; desde 2026 o WhatsApp pode não informar o número
+    origem: { tipo: 'whatsapp', detalhe: '' },
     canal: 'whatsapp', etapa: 'novo', produtoId: null, valorOrcamento: 0,
     criadoEm: agora, ultimaInteracaoEm: agora, janela: { instagram: 0, whatsapp: 0 },
     silencioDesde: null, passoFollowup: 0, semPermissao: false,
@@ -54,6 +56,9 @@ export function unir(estado, a, b, agora) {
     nome: fica.nome || sai.nome,
     instagram: fica.instagram || sai.instagram,
     telefone: fica.telefone || sai.telefone,
+    ig: fica.ig || sai.ig,
+    wa: fica.wa || sai.wa,
+    anuncio: recente.anuncio || fica.anuncio || sai.anuncio,
     janela: { instagram: Math.max(a.janela.instagram, b.janela.instagram), whatsapp: Math.max(a.janela.whatsapp, b.janela.whatsapp) },
     ultimaCompraEm: Math.max(a.ultimaCompraEm || 0, b.ultimaCompraEm || 0) || null,
     passoReativacao: Math.max(a.passoReativacao, b.passoReativacao),
@@ -83,6 +88,8 @@ function identificar(estado, e, agora) {
   const instagram = normalizarInstagram(e.instagram);
   const codigo = e.canal === 'whatsapp' && /c[oó]d\.?\s*([A-Z0-9]{6})\b/i.exec(e.texto || '')?.[1].toUpperCase();
   const achados = [
+    e.ig && estado.clientes.find((c) => c.ig === e.ig),
+    e.wa && estado.clientes.find((c) => c.wa === e.wa),
     instagram && estado.clientes.find((c) => c.instagram === instagram),
     telefone && estado.clientes.find((c) => c.telefone === telefone),
     // O código só liga a um cadastro que ainda não tem telefone.
@@ -94,6 +101,9 @@ function identificar(estado, e, agora) {
   cliente.nome ||= String(e.nome || '').trim();
   cliente.instagram ||= instagram;
   cliente.telefone ||= telefone;
+  if (e.ig) cliente.ig = e.ig;
+  if (e.wa) cliente.wa = e.wa;
+  if (e.anuncio) cliente.anuncio = e.anuncio; // clique no anúncio, para devolver a venda à Meta
   return cliente;
 }
 
@@ -110,6 +120,7 @@ export const dadosTexto = (estado, c) => {
 
 function registrar(estado, c, m) {
   const msg = { id: novoId(estado, 'm'), clienteId: c.id, formato: 'texto', modelo: false, publica: false, status: 'recebida', ...m };
+  for (const k of Object.keys(msg)) if (msg[k] === undefined) delete msg[k];
   estado.mensagens.push(msg);
   c.ultimaInteracaoEm = m.em;
   return msg;
@@ -118,6 +129,7 @@ function registrar(estado, c, m) {
 export function enviar(estado, c, m) {
   const msg = registrar(estado, c, { autor: 'automacao', ...m });
   msg.status = entregar(estado, msg).ok ? 'enviada' : 'falhou';
+  if (estado.nuvem && msg.status === 'enviada') msg.pendente = true; // o servidor entrega e confirma
   if (msg.status === 'falhou') avisar(estado, 'erro', `Mensagem para ${rotulo(c)} não saiu: ${m.canal === 'whatsapp' ? 'WhatsApp' : 'Instagram'} fora do ar. Ela vai sozinha quando a conexão voltar.`, m.em, c.id);
   return msg;
 }
@@ -126,10 +138,11 @@ export function enviar(estado, c, m) {
 export function receber(estado, evento, agora) {
   const e = { formato: 'texto', texto: '', origem: 'whatsapp', ...evento };
   e.canal = e.canal || (['comentario', 'story', 'direct'].includes(e.origem) ? 'instagram' : 'whatsapp');
-  if (!normalizarInstagram(e.instagram) && !normalizarTelefone(e.telefone)) return { erro: 'Informe o @ do Instagram ou um telefone com DDD.' };
-  if (e.canal === 'whatsapp' && !normalizarTelefone(e.telefone)) return { erro: 'Para chegar pelo WhatsApp, informe um telefone com DDD.' };
-  if (e.canal === 'instagram' && !normalizarInstagram(e.instagram)) return { erro: 'Para chegar pelo Instagram, informe o @ da pessoa.' };
-  if (!estado.integracoes[e.canal]) return { erro: `O ${e.canal === 'whatsapp' ? 'WhatsApp' : 'Instagram'} está desconectado. Reconecte em Ajustes.` };
+  if (!normalizarInstagram(e.instagram) && !normalizarTelefone(e.telefone) && !e.ig && !e.wa) return { erro: 'Informe o @ do Instagram ou um telefone com DDD.' };
+  if (e.canal === 'whatsapp' && !normalizarTelefone(e.telefone) && !e.wa) return { erro: 'Para chegar pelo WhatsApp, informe um telefone com DDD.' };
+  if (e.canal === 'instagram' && !normalizarInstagram(e.instagram) && !e.ig) return { erro: 'Para chegar pelo Instagram, informe o @ da pessoa.' };
+  // Em uma loja real a mensagem já chegou: registra, e a resposta espera o canal voltar.
+  if (!estado.nuvem && !estado.integracoes[e.canal]) return { erro: `O ${e.canal === 'whatsapp' ? 'WhatsApp' : 'Instagram'} está desconectado. Reconecte em Ajustes.` };
   avancar(estado, agora);
   const antes = { clientes: estado.clientes.length, mensagens: estado.mensagens.length };
   const r = e.origem === 'comentario' ? receberComentario(estado, e, agora) : receberMensagem(estado, e, agora);
@@ -168,16 +181,16 @@ function receberComentario(estado, e, agora) {
   const produto = acharProduto(estado, `${e.texto} ${e.detalhe || ''}`);
   if (produto) c.produtoId = produto.id;
   c.canal = 'instagram';
-  enviar(estado, c, { canal: 'instagram', texto: comentario.publica, em: agora, publica: true });
+  enviar(estado, c, { canal: 'instagram', texto: comentario.publica, em: agora, publica: true, comentarioId: e.comentarioId });
   let texto = preencher(comentario.direct, dadosTexto(estado, c));
   if (podePonte(estado, c)) texto += `\n\n${preencher(ponte.texto, dadosTexto(estado, c))}`;
-  enviar(estado, c, { canal: 'instagram', texto, em: agora });
+  enviar(estado, c, { canal: 'instagram', texto, em: agora, comentarioId: e.comentarioId });
   if (c.etapa === 'esfriou') c.etapa = 'novo';
   comecarSilencio(c, agora);
   return { cliente: c };
 }
 
-const podePonte = (estado, c) => estado.regras.ponte.ativo && !c.telefone && !!normalizarTelefone(estado.empresa.telefone);
+const podePonte = (estado, c) => estado.regras.ponte.ativo && !c.telefone && !c.wa && !!normalizarTelefone(estado.empresa.telefone);
 
 function comecarSilencio(c, agora) {
   c.silencioDesde = agora;
@@ -239,8 +252,20 @@ export function responderManual(estado, id, texto, agora) {
   if (!texto.trim()) return { erro: 'Escreva a mensagem antes de enviar.' };
   const via = escolherCanal(c, agora, { humano: true });
   if (!via) return { erro: 'O Instagram não deixa mandar outra mensagem até a pessoa responder, e não há telefone no cadastro.' };
+  if (estado.nuvem && via.modelo) return { erro: 'Passou de 24h da última mensagem da pessoa. A Meta só aceita um texto já aprovado: use Campanhas.' };
   enviar(estado, c, { autor: 'humano', texto: texto.trim(), em: agora, ...via });
   pausar(estado, id, agora, estado.regras.pausaHoras);
+  c.precisaHumano = '';
+  comecarSilencio(c, agora);
+  return { cliente: c };
+}
+
+/** A equipe respondeu pelo próprio aplicativo do Instagram: registra e silencia a automação. */
+export function respostaDeFora(estado, { ig, texto }, agora) {
+  const c = estado.clientes.find((x) => x.ig === ig);
+  if (!c) return { ignorado: 'Conversa que não passou pelo sistema.' };
+  registrar(estado, c, { autor: 'humano', canal: 'instagram', texto, em: agora, status: 'enviada' });
+  pausar(estado, c.id, agora, estado.regras.pausaHoras);
   c.precisaHumano = '';
   comecarSilencio(c, agora);
   return { cliente: c };
@@ -333,20 +358,21 @@ export function mudarIntegracao(estado, canal, ligada, agora) {
     // Mensagem automática perde o sentido se o cliente saiu, foi pausado ou já escreveu de novo.
     const velha = m.autor === 'automacao' && (c.saiu || c.pausado || c.janela[canal] > m.em);
     m.status = velha ? 'cancelada' : 'enviada';
-    if (!velha) { m.em = agora; n++; }
+    if (!velha) { m.em = agora; n++; if (estado.nuvem) m.pendente = true; }
   }
-  avisar(estado, 'info', `${nome} voltou. ${n} ${n === 1 ? 'mensagem parada foi enviada' : 'mensagens paradas foram enviadas'}.`, agora);
+  avisar(estado, 'info', n ? `${nome} voltou. ${n} ${n === 1 ? 'mensagem parada foi enviada' : 'mensagens paradas foram enviadas'}.` : `${nome} conectado.`, agora);
 }
 
 // ---------- Agenda ----------
 
 export function dentroDoHorario(estado, quando) {
   const { inicio, fim } = estado.regras.horario;
-  const d = new Date(quando);
-  if (d.getHours() >= inicio && d.getHours() < fim) return quando;
-  if (d.getHours() >= fim) d.setDate(d.getDate() + 1);
-  d.setHours(inicio, 0, 0, 0);
-  return d.getTime();
+  const fuso = deslocamento(estado, quando);
+  const d = new Date(quando + fuso);
+  if (d.getUTCHours() >= inicio && d.getUTCHours() < fim) return quando;
+  if (d.getUTCHours() >= fim) d.setUTCDate(d.getUTCDate() + 1);
+  d.setUTCHours(inicio, 0, 0, 0);
+  return d.getTime() - fuso;
 }
 
 /** Próximo passo automático de um cliente, ou null. */
@@ -384,7 +410,7 @@ function executar(estado, c, acao) {
     c[campo] = regra.passos.length;
     return avisar(estado, 'info', `Não dá para chamar ${rotulo(c)} de novo: falta responder no Direct ou ter telefone.`, agora, c.id);
   }
-  const msg = enviar(estado, c, { texto: preencher(regra.passos[acao.passo].texto, dadosTexto(estado, c)), em: agora, motivo: acao.tipo, ...via });
+  const msg = enviar(estado, c, { texto: preencher(regra.passos[acao.passo].texto, dadosTexto(estado, c)), em: agora, motivo: acao.tipo, base: via.modelo ? regra.passos[acao.passo].texto : undefined, ...via });
   c[campo] = acao.passo + 1;
   c.ultimoToque = { tipo: acao.tipo, em: agora };
   const retomada = acao.tipo === 'followup';
@@ -395,14 +421,17 @@ function executar(estado, c, acao) {
 }
 
 function proximoResumo(estado) {
-  const d = new Date(estado.ultimoResumoEm);
-  d.setHours(9, 0, 0, 0);
-  while (d.getDay() !== 1 || d.getTime() <= estado.ultimoResumoEm) d.setDate(d.getDate() + 1);
-  return d.getTime();
+  const fuso = deslocamento(estado, estado.ultimoResumoEm);
+  const d = new Date(estado.ultimoResumoEm + fuso);
+  d.setUTCHours(9, 0, 0, 0);
+  while (d.getUTCDay() !== 1 || d.getTime() - fuso <= estado.ultimoResumoEm) d.setUTCDate(d.getUTCDate() + 1);
+  return d.getTime() - fuso;
 }
 
 /** Executa em ordem tudo que venceu até `ate`. */
 export function avancar(estado, ate) {
+  // Com mensagens de verdade, o que atrasou sai agora (se for horário), nunca com data passada.
+  if (estado.nuvem) estado.processadoAte = Math.max(estado.processadoAte, ate);
   for (;;) {
     let alvo = { quando: proximoResumo(estado), resumo: true };
     for (const c of estado.clientes) {

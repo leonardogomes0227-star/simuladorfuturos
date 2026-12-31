@@ -30,7 +30,8 @@ export function disparar(estado, idPublico, texto, agora) {
   const campanha = { id: `k${++estado.seq}`, nome: g.nome, texto: texto.trim(), em: agora, enviadas: 0 };
   estado.campanhas.push(campanha);
   for (const c of g.clientes) {
-    const m = enviar(estado, c, { texto: preencher(campanha.texto, dadosTexto(estado, c)), em: agora, motivo: 'campanha', campanhaId: campanha.id, ...escolherCanal(c, agora) });
+    const via = escolherCanal(c, agora);
+    const m = enviar(estado, c, { texto: preencher(campanha.texto, dadosTexto(estado, c)), em: agora, motivo: 'campanha', campanhaId: campanha.id, base: via.modelo ? campanha.texto : undefined, ...via });
     if (m.status === 'enviada') campanha.enviadas++;
     c.ultimoToque = { tipo: 'campanha', em: agora, campanhaId: campanha.id };
   }

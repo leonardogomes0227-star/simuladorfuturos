@@ -1,4 +1,5 @@
 // O site de apresentação: o que é, como funciona, o que faz, para quem, quanto vale e como começa.
+import { ligada } from './nuvem.js';
 import { dinheiro } from './modelo.js';
 import { esc, icone } from './formato.js';
 import { SEGMENTOS, segmento } from './segmentos.js';
@@ -103,7 +104,7 @@ export function telaCapa(propria, id) {
   ${CONTATO.equipe.length ? `<section class="s-equipe"><h2>Quem está por trás</h2><ul>${CONTATO.equipe.map((x) => `<li><h3>${esc(x.nome)}</h3><b>${esc(x.papel)}</b><p>${esc(x.frase)}</p></li>`).join('')}</ul></section>` : ''}
   <section class="s-duvidas"><h2>Perguntas que todo mundo faz</h2><div>${DUVIDAS.map(([q, r], i) => `<details ${i ? '' : 'open'}><summary>${q}</summary><p>${r}</p></details>`).join('')}</div></section>
 
-  <section class="s-fim"><div class="s-fim-balao">${balao('cliente', 'Quero sim!', 'Uma venda que ia se perder')}</div><h2>Veja uma venda voltar, do começo ao fim.</h2><div class="s-acoes">${falar('grande')}<a class="s-bt grande ${contato ? 'vazado' : ''}" href="${demo}">Ver o dia da loja</a><a class="s-bt grande vazado" href="${cliente}">Testar como cliente</a></div><p>Demonstração com empresas, conversas e números fictícios. Nenhuma mensagem é enviada.</p></section>`;
+  <section class="s-fim"><div class="s-fim-balao">${balao('cliente', 'Quero sim!', 'Uma venda que ia se perder')}</div><h2>Veja uma venda voltar, do começo ao fim.</h2><div class="s-acoes">${falar('grande')}<a class="s-bt grande ${contato ? 'vazado' : ''}" href="${demo}">Ver o dia da loja</a><a class="s-bt grande vazado" href="${cliente}">Testar como cliente</a></div><p>Demonstração com empresas, conversas e números fictícios. Nenhuma mensagem é enviada.${ligada() ? ' <a href="#entrar">Já é cliente? Entrar</a>' : ''}</p></section>`;
 }
 
 /** Liga o que se mexe na página. Chamar depois de colocar o HTML na tela. */
