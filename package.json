@@ -5,6 +5,7 @@
   "description": "Simulador educacional de futuros: sinal por regras, diário, métricas e backtest.",
   "scripts": {
     "test": "node --test tests/*.test.js recupera/tests/*.test.js",
+    "juntar": "node recupera/juntar.mjs",
     "serve": "python3 -m http.server 8080"
   }
 }

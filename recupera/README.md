@@ -12,6 +12,9 @@ Na raiz do repositório:
 
     npm run serve    # abra http://localhost:8080/recupera/
     npm test
+    npm run juntar   # depois de mudar js/ ou css/
+
+O site carrega só `js/site.js` e `css/site.css`, gerados a partir dos arquivos abaixo. Não edite esses dois à mão. Menos arquivos abrem mais rápido e evitam que a proteção contra robôs da Vercel barre um deles.
 
 ## Arquivos
 

@@ -7,9 +7,23 @@
 <meta name="theme-color" content="#ffffff">
 <title>Recupera</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'><path d='M8 3h24a6 6 0 0 1 6 6v17a6 6 0 0 1-6 6H15l-9.5 6.5V31.5A6 6 0 0 1 2 26V9a6 6 0 0 1 6-6z' fill='%234aef8f'/><path d='M13 18.5a7.5 7.5 0 1 1 3 5.5M8.5 13.5l4.5 5.2 5.4-4' fill='none' stroke='%2315171a' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'/></svg>">
-<link rel="stylesheet" href="css/app.css">
-<link rel="stylesheet" href="css/capa.css">
-<link rel="stylesheet" href="css/demo.css">
+<script>
+  // Se o código ou o estilo não carregar, espera e tenta de novo. As esperas crescem:
+  // recarregar rápido demais faz a proteção da hospedagem confundir a pessoa com um robô.
+  var recarga = 0;
+  function falhouCarregar() {
+    if (recarga) return;
+    var n = 0;
+    try { n = Number(sessionStorage.getItem('recupera:tentativas') || 0); sessionStorage.setItem('recupera:tentativas', n < 3 ? n + 1 : 0); } catch (e) { n = 3; }
+    if (n < 3) recarga = setTimeout(function () { location.reload(); }, [2000, 8000, 30000][n]);
+    var avisar = function () {
+      document.getElementById('carregando').innerHTML = n < 3 ? 'A conexão falhou. Tentando de novo em alguns segundos…' : 'Não consegui abrir a página. Espere um minuto e tente de novo. <button class="bt" onclick="location.reload()">Tentar de novo</button>';
+    };
+    if (document.getElementById('carregando')) avisar(); else document.addEventListener('DOMContentLoaded', avisar);
+  }
+</script>
+<link rel="stylesheet" href="css/site.css?v=92c24cddf1" onerror="falhouCarregar()">
+<script type="module" src="js/site.js?v=92c24cddf1" onerror="falhouCarregar()"></script>
 <meta property="og:title" content="Recupera: traga de volta quem pediu preço e sumiu">
 <meta property="og:description" content="Veja o mesmo dia de loja com e sem o sistema, e teste você mesmo como cliente.">
 <meta property="og:image" content="https://simuladorfuturos.vercel.app/img/previa.jpg">
@@ -31,15 +45,5 @@
 <dialog id="janela" aria-labelledby="janela-titulo"></dialog>
 <div id="recado" role="status" aria-live="polite"></div>
 <noscript>Este sistema precisa de JavaScript ativado.</noscript>
-<script>
-  // Se algum arquivo não carregar, tenta de novo sozinho antes de incomodar quem está vendo.
-  function falhouCarregar() {
-    var n = Number(sessionStorage.getItem('recupera:tentativas') || 0);
-    if (n < 4) { sessionStorage.setItem('recupera:tentativas', n + 1); setTimeout(function () { location.reload(); }, 500 * (n + 1)); return; }
-    sessionStorage.removeItem('recupera:tentativas');
-    document.getElementById('carregando').innerHTML = 'Não consegui carregar a página. <button class="bt" onclick="location.reload()">Tentar de novo</button>';
-  }
-</script>
-<script type="module" src="js/app.js" onerror="falhouCarregar()"></script>
 </body>
 </html>

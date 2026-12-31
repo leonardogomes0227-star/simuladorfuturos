@@ -296,3 +296,14 @@ test('link personalizado vai e volta com acento, e link estragado é recusado', 
   assert.equal(s.empresa.nome, 'Açaí da Praça');
   assert.ok(s.mensagens.some((m) => m.texto.includes('Açaí 500 ml sai por')));
 });
+
+test('o site publicado foi gerado a partir dos arquivos atuais (npm run juntar)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { versao } = await import('../juntar.mjs');
+  const ler = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  const v = versao();
+  for (const f of ['js/site.js', 'css/site.css']) {
+    assert.ok(ler(f).startsWith(`/* ${v} */`), `${f} está desatualizado: rode npm run juntar`);
+    assert.ok(ler('index.html').includes(`${f}?v=${v}`), f);
+  }
+});
