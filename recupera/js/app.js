@@ -13,7 +13,7 @@ import { publicos, disparar, simularRespostas } from './campanhas.js';
 import { montarLink, lerLink, corLegivel, corValida } from './link.js';
 import { criarExemplo } from './exemplo.js';
 import * as N from './nuvem.js';
-import { telaEntrar, telaPrimeiraLoja, formConectar, painelConexoes, listaModelos } from './nuvem-tela.js';
+import { telaEntrar, telaPrimeiraLoja, formConectar, painelConexoes, painelEquipe, listaModelos } from './nuvem-tela.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -26,6 +26,7 @@ let aberta = null;
 let lojas = [];
 let conexoes = null;
 let erroConexoes = '';
+let equipe = null;
 let linkDeAcesso = N.ligada() ? N.lerLinkDeAcesso(location.hash.slice(1)) : null;
 if (linkDeAcesso) history.replaceState(null, '', '#entrar');
 let selecionado = null;
@@ -245,7 +246,7 @@ function telaAjustes() {
     <section class="painel"><h2>Perguntas frequentes</h2><div class="form" id="faq">${estado.faq.map(linhaFaq).join('')}</div><div><button type="button" class="bt" data-acao="mais-faq">Adicionar pergunta</button></div></section>
     <p class="erro-form" role="alert"></p><div><button class="bt forte">Salvar ajustes</button></div>
   </form>
-  ${aberta ? '<section class="painel"><h2>Dados</h2><p class="suave">Os dados desta loja ficam no banco e só quem tem acesso a ela enxerga.</p><div><button class="bt" data-acao="baixar">Baixar cópia</button></div></section>' : `<section class="painel"><h2>Dados</h2><p class="suave">Tudo fica só neste navegador. Baixe uma cópia antes de limpar.</p><div class="linha-botoes"><button class="bt" data-acao="baixar">Baixar cópia</button><button class="bt" data-acao="restaurar">Restaurar cópia</button><button class="bt" data-acao="exemplo">Recarregar exemplo</button><button class="bt perigo" data-acao="zerar">Começar do zero</button></div><input type="file" id="arquivo" accept="application/json,.json" hidden></section>`}`;
+  ${aberta ? `${painelEquipe(equipe)}<section class="painel"><h2>Dados</h2><p class="suave">Os dados desta loja ficam no banco e só quem tem acesso a ela enxerga.</p><div><button class="bt" data-acao="baixar">Baixar cópia</button></div></section>` : `<section class="painel"><h2>Dados</h2><p class="suave">Tudo fica só neste navegador. Baixe uma cópia antes de limpar.</p><div class="linha-botoes"><button class="bt" data-acao="baixar">Baixar cópia</button><button class="bt" data-acao="restaurar">Restaurar cópia</button><button class="bt" data-acao="exemplo">Recarregar exemplo</button><button class="bt perigo" data-acao="zerar">Começar do zero</button></div><input type="file" id="arquivo" accept="application/json,.json" hidden></section>`}`;
 }
 
 // ---------- Janelas ----------
@@ -378,6 +379,8 @@ const ACOES = {
   esqueci: () => abrirJanela('Trocar a senha', '<p class="suave">Mandamos um link para você criar uma senha nova.</p><label>E-mail<input type="email" name="email" required autocomplete="username"></label>', { form: 'esqueci', botao: 'Mandar link' }),
   conectar: (b) => abrirJanela(`Conectar ${CANAIS[b.dataset.canal]}`, formConectar(b.dataset.canal), { form: 'conectar', botao: 'Conectar' }),
   desconectar: (b) => confirmar(`Desligar ${CANAIS[b.dataset.canal]}?`, 'As mensagens que estavam para sair ficam paradas até você conectar de novo.', 'desconectar', 'Desligar', b.dataset.canal),
+  convidar: () => abrirJanela('Convidar pessoa', '<p class="suave">Ela vê e altera tudo desta loja. Se ainda não tiver conta, recebe um e-mail para criar a senha.</p><label>E-mail<input type="email" name="email" required></label>', { form: 'convidar', botao: 'Convidar' }),
+  'tirar-pessoa': (b) => confirmar('Tirar acesso?', `${esc(b.dataset.email)} deixa de ver esta loja.`, 'tirar-pessoa', 'Tirar acesso', b.dataset.pessoa),
   async modelos(b) {
     b.disabled = true;
     try { const { modelos } = await N.servidor('modelos', aberta.id); abrirJanela('Textos em aprovação', listaModelos(modelos), { form: 'menu', botao: 'Fechar', semCancelar: true }); } catch (e) { falhaNuvem(e); }
@@ -490,6 +493,13 @@ const FORMS = {
   async 'nova-loja'(d) { await criarLojaReal(d.nome.trim()); return { pronto: true }; },
   async esqueci(d) { await N.recuperarSenha(d.email.trim()); recado('Se esse e-mail tiver conta, o link chega em alguns minutos.'); return { pronto: true }; },
   async conectar(d) { await N.servidor('conectar', aberta.id, { ...d, dataset: d.conjunto }); await buscar(); conexoes = null; buscarConexoes(); recado('Conectado. As próximas mensagens já entram aqui.'); return { pronto: true }; },
+  async convidar(d) { const r = await N.servidor('convidar', aberta.id, { email: d.email }); buscarEquipe(); recado(r.nova ? 'Convite enviado por e-mail.' : 'Acesso liberado. A pessoa já tem conta.'); return { pronto: true }; },
+  async 'tirar-pessoa'(d, pessoa) {
+    const minha = equipe?.find((p) => p.id === pessoa)?.voce;
+    await N.servidor('tirar', aberta.id, { pessoa });
+    if (minha) await abrirNuvem(); else buscarEquipe();
+    return { pronto: true };
+  },
   async desconectar(d, canal) { await N.servidor('desconectar', aberta.id, { canal }); await buscar(); conexoes = null; buscarConexoes(); return { pronto: true }; },
 };
 
@@ -542,17 +552,22 @@ async function buscarConexoes() {
   // Só este bloco: redesenhar Ajustes inteiro apagaria o que está sendo digitado.
   if ($('#conexoes')) $('#conexoes').outerHTML = painelConexoes(conexoes, estado.integracoes, erroConexoes);
 }
+async function buscarEquipe() {
+  const { id } = aberta;
+  try { const r = await N.servidor('equipe', id); if (aberta?.id !== id) return; equipe = r.equipe; } catch { return; }
+  if ($('#equipe')) $('#equipe').outerHTML = painelEquipe(equipe);
+}
 async function abrirNuvem(id) {
   lojas = await N.listarLojas();
   if (!lojas.length) { aberta = null; mostrarEntrada(telaPrimeiraLoja()); return; }
   let guardada; try { guardada = localStorage.getItem('recupera:loja'); } catch { /* sem armazenamento */ }
   const alvo = [id, guardada].find((x) => lojas.some((l) => l.id === x)) || lojas[0].id;
   await filaSalvar;
-  aberta = null; selecionado = null; conexoes = null;
+  aberta = null; selecionado = null; conexoes = null; equipe = null;
   await carregarLoja(alvo);
   try { localStorage.setItem('recupera:loja', alvo); } catch { /* sem armazenamento */ }
   document.body.classList.remove('em-entrada');
-  buscarConexoes();
+  buscarConexoes(); buscarEquipe();
   if (!EM_PAINEL()) return;
   if (location.hash === '#entrar') location.hash = 'hoje'; else desenhar({ rolar: true });
 }

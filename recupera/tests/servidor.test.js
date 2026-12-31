@@ -21,7 +21,8 @@ function montar({ responder = () => ({ messages: [{ id: `ext${Math.random()}` }]
       if (evento) m.eventos.get(evento).feito = true;
       return versao + 1;
     },
-    conexoes: async () => [{ canal: 'whatsapp', id_externo: '1', token: 't', extra: { waba: '2' } }],
+    conexoes: async () => [{ canal: 'whatsapp', id_externo: '1', token: 't', extra: { waba: '2' } }, ...(m.insta ? [m.insta] : [])],
+    async renovarToken(_, c, token) { m.insta = { ...c, token, renovado_em: new Date(m.agora).toISOString() }; },
     lojaDaConta: async (canal, conta) => (canal === 'whatsapp' && conta === '1' ? LOJA : undefined),
     async guardarEvento(id, _, corpo) { if (!m.eventos.has(id)) m.eventos.set(id, { id, corpo }); },
     eventosPendentes: async () => [...m.eventos.values()].filter((e) => !e.feito), errarEvento: async () => false,
@@ -29,7 +30,7 @@ function montar({ responder = () => ({ messages: [{ id: `ext${Math.random()}` }]
     async fecharEnvio(_, id, d) { Object.assign(m.envios.get(id), d); }, async liberarEnvio(_, id) { m.envios.delete(id); },
     envioPorIdExterno: async (x) => { const [id] = [...m.envios].find(([, e]) => e.id_externo === x) || []; return id && { mensagem_id: id }; },
   };
-  const fetch = async (url, o) => { const corpo = JSON.parse(o.body); const r = m.responder(corpo); if (!r.error) m.enviados.push(corpo); return new Response(JSON.stringify(r), { status: r.error ? r.status || 400 : 200 }); };
+  const fetch = async (url, o) => { if (url.includes('refresh_access_token')) { m.renovou = url; return new Response('{"access_token":"novo"}'); } const corpo = JSON.parse(o.body); const r = m.responder(corpo); if (!r.error) m.enviados.push(corpo); return new Response(JSON.stringify(r), { status: r.error ? r.status || 400 : 200 }); };
   const tarefas = [];
   const atender = criarServidor({ banco, meta: criarMeta({ fetch }), entender, relogio: () => m.agora, depois: (p) => tarefas.push(p), config: { verificacao: 'v', segredosApp: ['s'], segredoRelogio: 'r' } });
   const terminar = () => Promise.all(tarefas);
@@ -105,4 +106,16 @@ test('Meta: modelos sem campo nas pontas, e comentário da própria loja é igno
   const c = (from) => traduzir({ object: 'instagram', entry: [{ id: '5', time: 1, changes: [{ field: 'comments', value: { id: '9', text: 'preço', from: { id: from } } }] }] });
   assert.equal(c('5').length, 0);
   assert.equal(c('7').length, 1);
+});
+
+test('servidor: renova o token do Instagram antes de vencer, uma vez', async () => {
+  const m = montar();
+  m.insta = { canal: 'instagram', id_externo: '5', token: 'velho', extra: {}, renovado_em: new Date(m.agora - 29 * 24 * HORA).toISOString() };
+  await m.relogio();
+  assert.equal(m.insta.token, 'velho');
+  m.agora += 48 * HORA; await m.relogio();
+  assert.equal(m.insta.token, 'novo');
+  assert.ok(m.renovou.startsWith('https://graph.instagram.com/refresh_access_token?'));
+  m.renovou = null; await m.relogio();
+  assert.equal(m.renovou, null);
 });

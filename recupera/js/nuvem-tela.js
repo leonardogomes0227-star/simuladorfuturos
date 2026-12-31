@@ -31,5 +31,7 @@ export function painelConexoes(conexoes, integracoes, erro) {
     ${conexoes?.some((c) => c.canal === 'whatsapp') ? '<p class="suave">Depois de 24h sem resposta, o WhatsApp só aceita textos aprovados pela Meta. Peça a aprovação sempre que mudar os textos em Regras.</p><button type="button" class="bt" data-acao="modelos">Pedir aprovação dos textos</button>' : ''}</section>`;
 }
 
+export const painelEquipe = (equipe) => `<section class="painel" id="equipe"><h2>Quem acessa esta loja</h2>${equipe ? `<ul class="lista">${equipe.map((p) => `<li><span>${esc(p.email)}${p.voce ? ' <span class="suave">(você)</span>' : ''}</span>${equipe.length > 1 ? `<button type="button" class="bt perigo" data-acao="tirar-pessoa" data-pessoa="${esc(p.id)}" data-email="${esc(p.email)}">Tirar acesso</button>` : ''}</li>`).join('')}</ul>` : '<p class="suave">Verificando…</p>'}<div><button type="button" class="bt" data-acao="convidar">Convidar pessoa</button></div></section>`;
+
 const SITUACOES = { APPROVED: 'Aprovado', PENDING: 'Em análise', REJECTED: 'Recusado: mude o texto', PAUSED: 'Pausado pela Meta', DISABLED: 'Desativado pela Meta' };
 export const listaModelos = (modelos) => `<p class="suave">A Meta costuma responder em até 24 horas.</p><ul class="lista">${modelos.map((m) => `<li><span>${esc(m.texto)}</span><span class="selo ${m.situacao === 'APPROVED' ? 'verde' : m.situacao === 'REJECTED' ? 'erro' : ''}">${SITUACOES[m.situacao] || esc(m.situacao)}</span></li>`).join('')}</ul>`;

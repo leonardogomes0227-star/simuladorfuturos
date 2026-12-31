@@ -23,7 +23,7 @@ create table public.conexoes (
   id_externo text not null, -- phone_number_id ou id da conta do Instagram
   token text not null,
   extra jsonb not null default '{}', -- whatsapp: waba, dataset
-  criada_em timestamptz not null default now(),
+  renovado_em timestamptz not null default now(), -- o token do Instagram vence em 60 dias
   primary key (loja_id, canal),
   unique (canal, id_externo)
 );
@@ -109,6 +109,27 @@ begin
   end if;
   return v;
 end $$;
+
+-- Equipe da loja, com e-mail. Só o servidor lê os e-mails das contas.
+create function public.equipe(p_loja uuid) returns table (id uuid, email text)
+language sql stable security definer set search_path = '' as $$
+  select u.id, u.email::text from public.membros m join auth.users u on u.id = m.user_id where m.loja_id = p_loja order by u.created_at
+$$;
+create function public.conta_por_email(p_email text) returns uuid
+language sql stable security definer set search_path = '' as $$
+  select id from auth.users where lower(email) = lower(p_email) limit 1
+$$;
+-- Tira alguém da equipe, menos a última pessoa. A trava na loja evita duas saídas ao mesmo tempo.
+create function public.tirar_membro(p_loja uuid, p_pessoa uuid) returns boolean
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform 1 from public.lojas where id = p_loja for update;
+  if (select count(*) from public.membros where loja_id = p_loja) < 2 then return false; end if;
+  delete from public.membros where loja_id = p_loja and user_id = p_pessoa;
+  return true;
+end $$;
+revoke all on function public.equipe(uuid), public.conta_por_email(text), public.tirar_membro(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.equipe(uuid), public.conta_por_email(text), public.tirar_membro(uuid, uuid) to service_role;
 
 revoke all on function public.criar_loja(text, jsonb), public.salvar_loja(uuid, int, jsonb), public.salvar_loja_servidor(uuid, int, jsonb, text) from public, anon, authenticated;
 grant execute on function public.criar_loja(text, jsonb), public.salvar_loja(uuid, int, jsonb) to authenticated;

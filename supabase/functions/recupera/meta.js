@@ -18,7 +18,11 @@ export function traduzir(corpo) {
   const saida = [];
   for (const entrada of corpo?.entry || []) {
     if (corpo.object === 'whatsapp_business_account') {
-      for (const { field, value: v } of entrada.changes || []) if (field === 'messages' && v?.metadata) saida.push(...doWhatsapp(v));
+      for (const { field, value: v } of entrada.changes || []) {
+        if (field === 'messages' && v?.metadata) saida.push(...doWhatsapp(v));
+        // Número usado também no aplicativo do celular: o que a equipe manda por lá chega aqui.
+        if (field === 'smb_message_echoes' && v?.metadata) saida.push(...(v.message_echoes || []).filter((m) => m.type !== 'reaction').map((m) => ({ canal: 'whatsapp', conta: String(v.metadata.phone_number_id), id: m.id, tipo: 'eco', em: Number(m.timestamp) * 1000, telefone: m.to || '', wa: m.to_user_id || '', texto: m.text?.body || '[anexo]' })));
+      }
     } else if (corpo.object === 'instagram') saida.push(...doInstagram(entrada));
   }
   return saida;
@@ -77,7 +81,7 @@ export class ErroMeta extends Error {
 export function criarMeta({ fetch, versao = 'v27.0', hosts = {} }) {
   const host = { whatsapp: hosts.whatsapp || 'https://graph.facebook.com', instagram: hosts.instagram || 'https://graph.instagram.com' };
   async function chamar(conexao, caminho, corpo) {
-    const r = await fetch(`${host[conexao.canal]}/${versao}/${caminho}`, {
+    const r = await fetch(`${host[conexao.canal]}${caminho.startsWith('/') ? '' : `/${versao}/`}${caminho}`, {
       method: corpo ? 'POST' : 'GET',
       headers: { Authorization: `Bearer ${conexao.token}`, ...(corpo && { 'Content-Type': 'application/json' }) },
       body: corpo && JSON.stringify(corpo),
@@ -103,6 +107,7 @@ export function criarMeta({ fetch, versao = 'v27.0', hosts = {} }) {
       else Object.assign(corpo, { type: 'text', text: { body: msg.texto, preview_url: false } });
       return (await chamar(conexao, `${conexao.id_externo}/messages`, corpo)).messages[0].id;
     },
+    async renovar(conexao) { const r = await chamar(conexao, `/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(conexao.token)}`); if (!r.access_token) throw new Error('Renovação sem token.'); return r.access_token; },
     async perfil(conexao, ig) { const r = await chamar(conexao, `${encodeURIComponent(ig)}?fields=name,username`); return { nome: r.name || '', instagram: r.username || '' }; },
     /** Confere se o token realmente abre a conta e liga os avisos dela a este aplicativo. */
     async conferir(conexao) {

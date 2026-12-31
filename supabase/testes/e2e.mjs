@@ -97,4 +97,14 @@ await aviso(wa(id('r4'),'quanto custa o tênis?',{from:'5567933332222'})); await
 await modo('ok'); const n3=(await meta()).enviados.length; await F('conectar',W); await ate(async()=>(await meta()).enviados.length>=n3+2); ok('reconectou: as duas paradas saem',(await meta()).enviados.length===n3+2,(await meta()).enviados.slice(n3));
 const v0=sql(`select versao from lojas where id='${loja}'`); await rel(); await espera(900); ok('relógio sem nada a fazer não mexe na loja',v0===sql(`select versao from lojas where id='${loja}'`));
 ok('nenhum evento perdido',sql('select count(*) from eventos where processado_em is null')==='0',sql('select id,erro,tentativas from eventos where processado_em is null'));
+// equipe
+const eq=async t=>(await F('equipe',{},t)).d.equipe; const bId=(await J('/auth/v1/user',{t:b})).d.id;
+ok('de fora não convida nem vê a equipe',(await F('convidar',{email:'z@z.com'},b)).s===403&&(await F('equipe',{},b)).s===403);
+ok('dono não lê e-mails pela API',(await J('/rest/v1/rpc/equipe',{t:a,b:{p_loja:loja}})).s===403&&(await J('/rest/v1/rpc/conta_por_email',{t:a,b:{p_email:'x'}})).s===403);
+ok('última pessoa não sai',(await F('tirar',{pessoa:(await eq())[0].id})).s===400);
+ok('convida quem já tem conta',(await F('convidar',{email:`B${R}@t.com`})).d.nova===false&&(await eq(b)).length===2);
+await F('tirar',{pessoa:bId}); ok('tirou: perde o acesso na hora',(await eq()).length===1&&(await F('equipe',{},b)).s===403&&(await J(`/rest/v1/lojas?id=eq.${loja}`,{t:b})).d.length===0);
+// resposta pelo WhatsApp do celular
+await aviso({object:'whatsapp_business_account',entry:[{changes:[{field:'smb_message_echoes',value:{metadata:{phone_number_id:'111111'},message_echoes:[{from:'5567900000000',to:'5567933332222',id:id('eco'),timestamp:String(Date.now()/1000|0),type:'text',text:{body:'Respondi do celular'}}]}}]}]});
+ok('resposta pelo celular aparece e pausa a automação',!!(await ate(()=>{const s=est(),c=s.clientes.find(x=>x.telefone==='5567933332222');return c.pausado&&s.mensagens.some(m=>m.clienteId===c.id&&m.autor==='humano'&&m.canal==='whatsapp')})));
 console.log(falhas?`${falhas} FALHAS`:'TUDO CERTO');

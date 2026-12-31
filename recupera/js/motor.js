@@ -260,11 +260,16 @@ export function responderManual(estado, id, texto, agora) {
   return { cliente: c };
 }
 
-/** A equipe respondeu pelo próprio aplicativo do Instagram: registra e silencia a automação. */
-export function respostaDeFora(estado, { ig, texto }, agora) {
-  const c = estado.clientes.find((x) => x.ig === ig);
+export const acharPorContato = (estado, { ig, wa, telefone }) => {
+  const tel = normalizarTelefone(telefone);
+  return estado.clientes.find((c) => (ig && c.ig === ig) || (wa && c.wa === wa) || (tel && c.telefone === tel));
+};
+
+/** A equipe respondeu pelo aplicativo do Instagram ou do WhatsApp: registra e silencia a automação. */
+export function respostaDeFora(estado, { canal, texto, ...contato }, agora) {
+  const c = acharPorContato(estado, contato);
   if (!c) return { ignorado: 'Conversa que não passou pelo sistema.' };
-  registrar(estado, c, { autor: 'humano', canal: 'instagram', texto, em: agora, status: 'enviada' });
+  registrar(estado, c, { autor: 'humano', canal, texto, em: agora, status: 'enviada' });
   pausar(estado, c.id, agora, estado.regras.pausaHoras);
   c.precisaHumano = '';
   comecarSilencio(c, agora);

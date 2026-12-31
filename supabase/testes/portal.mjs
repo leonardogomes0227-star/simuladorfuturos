@@ -20,7 +20,7 @@ http.createServer((q,r)=>{let b='';q.on('data',d=>b+=d);q.on('end',()=>{const j=
  if(u.includes('/phone_numbers'))return j({data:[{id:'111111',display_phone_number:'+55 67 90000-0000'}]});
  if(u.includes('subscribed_apps'))return j({success:true}); if(u.includes('/me?'))return j({user_id:'222222',username:'lojateste'});
  if(u.includes('message_templates')){ if(c){est.modelos[c.name]={name:c.name,status:'PENDING',c};return j({id:'1',status:'PENDING'})} return j({data:Object.values(est.modelos)})}
- if(u.includes('fields=name,username'))return j({name:'Bia Souza',username:'biasouza'});
+ if(u.startsWith('/refresh_access_token'))return j({access_token:'n'.repeat(30),expires_in:5184000}); if(u.includes('fields=name,username'))return j({name:'Bia Souza',username:'biasouza'});
  if(est.modo==='500')return j({error:{message:'x',code:2}},500);
  if(est.modo==='recusa')return j({error:{message:'x',code:131026}},400);
  est.enviados.push({u,c}); const id='ext'+(++est.n);

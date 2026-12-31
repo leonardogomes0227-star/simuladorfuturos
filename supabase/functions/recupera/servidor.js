@@ -61,7 +61,7 @@ export function criarServidor({ banco, meta, entender = null, config, relogio = 
     if (e.tipo === 'eco') {
       const nosso = await banco.envioPorIdExterno(e.id);
       return mudar(loja, (s) => {
-        const c = s.clientes.find((x) => x.ig === e.ig);
+        const c = M.acharPorContato(s, e);
         const igual = c && s.mensagens.some((m) => m.clienteId === c.id && m.autor !== 'cliente' && m.texto === e.texto && Math.abs(m.em - e.em) < 10 * MIN);
         if (!nosso && !igual) M.respostaDeFora(s, e, agora);
       }, id);
@@ -169,6 +169,12 @@ export function criarServidor({ banco, meta, entender = null, config, relogio = 
       return antes !== foto(); // nada venceu: não salva, para não atrapalhar quem está no painel
     });
     await despachar(loja);
+    for (const c of await banco.conexoes(loja)) {
+      // Renova com um mês de folga. Falhou: tenta de novo na próxima volta, e o token atual segue valendo.
+      if (c.canal !== 'instagram' || relogio() - Date.parse(c.renovado_em) < 30 * 24 * 60 * MIN) continue;
+      if (new Date(relogio()).getUTCMinutes() !== 0) continue; // no máximo uma tentativa por hora
+      try { await banco.renovarToken(loja, c, await meta.renovar(c)); } catch (e) { registrarErro('renovar', e); }
+    }
   }
   const seguro = (loja, fn) => fn(loja).catch((e) => registrarErro(`loja ${loja}`, e));
 
@@ -213,6 +219,18 @@ export function criarServidor({ banco, meta, entender = null, config, relogio = 
     async desconectar(loja, d) {
       await banco.removerConexao(loja, d.canal);
       await mudar(loja, (s) => { if (!s.integracoes[d.canal]) return false; M.mudarIntegracao(s, d.canal, false, relogio()); return true; });
+      return {};
+    },
+    async equipe(loja, d, usuario) { return { equipe: (await banco.equipe(loja)).map((p) => ({ ...p, voce: p.id === usuario })) }; },
+    async convidar(loja, d) {
+      const email = String(d.email || '').trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) throw new Error('Confira o e-mail.');
+      if ((await banco.equipe(loja)).length >= 15) throw new Error('Esta loja já tem 15 pessoas.');
+      return { nova: await banco.convidar(loja, email, config.site) };
+    },
+    async tirar(loja, d) {
+      if (!/^[0-9a-f-]{36}$/.test(d.pessoa)) throw new Error('Pessoa inválida.');
+      if (!(await banco.tirar(loja, d.pessoa))) throw new Error('A loja precisa ter pelo menos uma pessoa.');
       return {};
     },
     /** Situação dos textos que precisam de aprovação; pede a aprovação dos que faltam. */
@@ -260,7 +278,7 @@ export function criarServidor({ banco, meta, entender = null, config, relogio = 
       if (!usuario) return json({ erro: 'Entre de novo na sua conta.' }, 401);
       const d = await req.json().catch(() => ({}));
       if (!/^[0-9a-f-]{36}$/.test(d.loja) || !(await banco.membro(d.loja, usuario))) return json({ erro: 'Sem acesso a esta loja.' }, 403);
-      return json(await PAINEL[rota](d.loja, d));
+      return json(await PAINEL[rota](d.loja, d, usuario));
     } catch (e) {
       registrarErro(rota, e);
       return json({ erro: rota === 'meta' ? 'Falha ao receber.' : e.message }, rota === 'meta' ? 500 : 400);

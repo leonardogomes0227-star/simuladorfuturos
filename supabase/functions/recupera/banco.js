@@ -9,16 +9,33 @@ export function criarBanco(sb) {
     async usuario(token) { if (!token) return null; const { data } = await sb.auth.getUser(token); return data?.user?.id || null; },
     async membro(loja, usuario) { return !!certo(await sb.from('membros').select('loja_id').eq('loja_id', loja).eq('user_id', usuario).maybeSingle()); },
 
-    async conexoes(loja) { return certo(await sb.from('conexoes').select('canal, id_externo, token, extra').eq('loja_id', loja)); },
+    async conexoes(loja) { return certo(await sb.from('conexoes').select('canal, id_externo, token, extra, renovado_em').eq('loja_id', loja)); },
     async lojaDaConta(canal, conta) { return certo(await sb.from('conexoes').select('loja_id').eq('canal', canal).eq('id_externo', conta).maybeSingle())?.loja_id; },
     /** false = a conta já é de outra loja. */
     async salvarConexao(loja, c) {
-      const { error } = await sb.from('conexoes').upsert({ loja_id: loja, ...c }, { onConflict: 'loja_id,canal' });
+      const { error } = await sb.from('conexoes').upsert({ loja_id: loja, renovado_em: new Date().toISOString(), ...c }, { onConflict: 'loja_id,canal' });
       if (error?.code === '23505') return false;
       certo({ error });
       return true;
     },
     async removerConexao(loja, canal) { certo(await sb.from('conexoes').delete().eq('loja_id', loja).eq('canal', canal)); },
+
+    async renovarToken(loja, antiga, token) { certo(await sb.from('conexoes').update({ token, renovado_em: new Date().toISOString() }).eq('loja_id', loja).eq('canal', antiga.canal).eq('token', antiga.token)); },
+
+    async equipe(loja) { return certo(await sb.rpc('equipe', { p_loja: loja })); },
+    /** Dá acesso à loja. Se a pessoa não tem conta, manda o convite por e-mail. */
+    async convidar(loja, email, site) {
+      let id = certo(await sb.rpc('conta_por_email', { p_email: email }));
+      const nova = !id;
+      if (nova) {
+        const { data, error } = await sb.auth.admin.inviteUserByEmail(email, site ? { redirectTo: site } : {});
+        if (error) throw new Error(error.code === 'over_email_send_rate_limit' ? 'Muitos convites seguidos. Espere alguns minutos.' : 'Não consegui mandar o convite. Confira o e-mail e tente de novo.');
+        id = data.user.id;
+      }
+      certo(await sb.from('membros').upsert({ loja_id: loja, user_id: id }, { ignoreDuplicates: true }));
+      return nova;
+    },
+    async tirar(loja, pessoa) { return certo(await sb.rpc('tirar_membro', { p_loja: loja, p_pessoa: pessoa })); },
 
     async guardarEvento(id, loja, corpo) { certo(await sb.from('eventos').upsert({ id, loja_id: loja, corpo }, { onConflict: 'id', ignoreDuplicates: true })); },
     async eventosPendentes(loja) { return certo(await sb.from('eventos').select('id, corpo').eq('loja_id', loja).is('processado_em', null).lt('tentativas', 5).order('ordem').limit(50)); },
