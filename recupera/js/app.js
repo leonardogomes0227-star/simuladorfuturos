@@ -1,7 +1,7 @@
 // Tela. Toda regra de negócio fica em motor.js; aqui só mostra e chama.
 import { HORA, DIA, ETAPAS, ORIGENS, CANAIS, novoEstado, dinheiro } from './modelo.js';
 import * as M from './motor.js';
-import { metricas, funil, porOrigem, textoResumo } from './metricas.js';
+import { metricas, funil, porOrigem, serieVendas, textoResumo } from './metricas.js';
 import { carregar, salvar, validar } from './repositorio.js';
 import { escolherCanal } from './canais.js';
 import { criarExemplo } from './exemplo.js';
@@ -16,6 +16,7 @@ const agora = () => Date.now() + salto;
 let selecionado = null;
 let busca = '';
 let periodo = 30;
+let filtro = '';
 
 const TELAS = { hoje: ['Hoje', telaHoje], conversas: ['Conversas', telaConversas], clientes: ['Clientes', telaClientes], automacoes: ['Regras', telaRegras], resultados: ['Resultados', telaResultados], ajustes: ['Ajustes', telaAjustes] };
 const rota = () => (Object.hasOwn(TELAS, location.hash.slice(1)) ? location.hash.slice(1) : 'hoje');
@@ -28,6 +29,27 @@ function duracao(ms) {
   if (ms < 2 * DIA) return `${Math.floor(ms / HORA)}h`;
   return `${Math.floor(ms / DIA)} dias`;
 }
+const TRACOS = {
+  hoje: '<path d="M4 13a8 8 0 1 1 16 0"/><path d="M12 13l4-4"/><path d="M3 18h18"/>',
+  conversas: '<path d="M4 5h16v11H10l-4 4v-4H4z"/><path d="M8 9h8M8 12h5"/>',
+  clientes: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-4 3-6 6.5-6s6 2 6.5 6"/><path d="M16 5a3.5 3.5 0 0 1 0 6.500M18 14.500c2 .8 3.2 2.7 3.5 5.5"/>',
+  automacoes: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/>',
+  resultados: '<path d="M4 4v16h16"/><path d="M8 16v-4M12.5 16V8M17 16v-6"/>',
+  ajustes: '<path d="M4 9l1.5-5h13L20 9"/><path d="M5 11v9h14v-9"/><path d="M4 9a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0A2.7 2.7 0 0 0 20 9z"/><path d="M10 20v-5h4v5"/>',
+  instagram: '<rect x="4" y="4" width="16" height="16" rx="4.5"/><circle cx="12" cy="12" r="3.6"/><path d="M16.6 7.400h.01"/>',
+  whatsapp: '<path d="M4 20l1.2-4A8 8 0 1 1 8 19z"/><path d="M9 9c0 3.5 2.5 6 6 6"/>',
+};
+const icone = (id) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${TRACOS[id]}</svg>`;
+const avatar = (c) => `<span class="avatar" aria-hidden="true">${esc((c.nome || c.instagram || '#').split(/[ .]+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase())}</span>`;
+const hora = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const diaMes = (t) => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+function nomeDia(t) {
+  const d = (x) => new Date(x).setHours(0, 0, 0, 0);
+  const n = Math.round((d(agora()) - d(t)) / DIA);
+  return n === 0 ? 'Hoje' : n === 1 ? 'Ontem' : new Date(t).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+/** Links viram um botão curto. Recebe texto já escapado. */
+const comLinks = (html) => html.replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u.includes('//wa.me/') ? 'Continuar no WhatsApp' : u}</a>`);
 const contagem = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const telefone = (t) => (t ? t.replace(/^55(\d\d)(\d{4,5})(\d{4})$/, '($1) $2-$3') : '');
 const contatoDe = (c) => [c.instagram && `@${c.instagram}`, telefone(c.telefone)].filter(Boolean).join(' · ');
@@ -44,7 +66,7 @@ function desenhar({ rolar = false } = {}) {
   const pendentes = estado.clientes.filter((c) => c.precisaHumano).length;
   const erros = estado.avisos.filter((a) => a.nivel === 'erro' && !a.lido).length;
   const contas = { conversas: pendentes, ajustes: erros };
-  $('#nav').innerHTML = Object.entries(TELAS).map(([id, [nome]]) => `<a href="#${id}" ${rota() === id ? 'aria-current="page"' : ''}>${nome}${contas[id] ? `<span class="conta">${contas[id]}<span hidden> pendentes</span></span>` : ''}</a>`).join('');
+  $('#nav').innerHTML = Object.entries(TELAS).map(([id, [nome]]) => `<a href="#${id}" ${rota() === id ? 'aria-current="page"' : ''}>${icone(id)}<span>${nome}</span>${contas[id] ? `<span class="conta">${contas[id]}<span hidden> pendentes</span></span>` : ''}</a>`).join('');
   desenharBarra();
   const fio = $('.mensagens');
   const pos = fio && fio.scrollTop;
@@ -54,8 +76,8 @@ function desenhar({ rolar = false } = {}) {
   if (novoFio) novoFio.scrollTop = rolar || pos == null ? novoFio.scrollHeight : pos;
 }
 function desenharBarra() {
-  $('#barra').innerHTML = `<span class="relogio"><b>Demonstração</b> · <span class="num">${dataHora(agora())}</span></span>
-    <span class="grupo"><span class="suave">Avançar</span>
+  $('#barra').innerHTML = `<span class="relogio"><b>${esc(estado.empresa.nome)}</b><span class="num suave">Ambiente de teste, ${dataHora(agora())}</span></span>
+    <span class="grupo" role="group" aria-label="Avançar o relógio de teste"><span class="suave">Avançar</span>
     <button class="bt" data-acao="avancar" data-h="2">2h</button><button class="bt" data-acao="avancar" data-h="24">1 dia</button><button class="bt" data-acao="avancar" data-h="720">30 dias</button></span>
     <button class="bt forte" data-acao="simular">Simular cliente</button>`;
 }
@@ -77,26 +99,40 @@ function telaHoje() {
   const proximos = estado.clientes.map((c) => ({ c, a: M.proximaAcao(estado, c) })).filter((x) => x.a && ['followup', 'reativacao'].includes(x.a.tipo) && escolherCanal(x.c, x.a.quando)).sort((x, y) => x.a.quando - y.a.quando).slice(0, 6);
   return `
   <section class="abertura">
-    <div><p class="valor num">${dinheiro(m.recuperado)}</p><h1>voltaram do vácuo nos últimos 30 dias</h1></div>
+    <div class="manchete"><div><p class="valor num">${dinheiro(m.recuperado)}</p><h1>voltaram do vácuo nos últimos 30 dias</h1></div>
     <dl class="fatos num">
       <div><dt>vendas recuperadas</dt><dd>${m.vendasRecuperadas} de ${m.vendas}</dd></div>
       <div><dt>contatos novos</dt><dd>${m.novos}</dd></div>
       <div><dt>receberam resposta</dt><dd>${m.taxaResposta === null ? 'Sem dados' : `${Math.round(m.taxaResposta * 100)}%`}</dd></div>
-    </dl>
+    </dl></div>
+    ${grafico(30)}
   </section>
   <section class="form">
     <div class="cabeca"><div><h2>Quem parou de responder</h2><p class="suave">${calados.length ? `${contagem(calados.length, 'pessoa', 'pessoas')} em silêncio, com ${dinheiro(emJogo)} em orçamentos.` : 'Ninguém em silêncio agora.'}</p></div></div>
-    <div class="regua">${faixas.map((f) => `<div class="faixa f${f.i}"><header><h3>${f.titulo}</h3><p>${f.sub}</p></header>${f.clientes.map((c) => fichaSilencio(c, t, passos.length)).join('') || '<p class="pequeno">Ninguém aqui</p>'}</div>`).join('')}</div>
+    <div class="regua">${faixas.map((f) => `<div class="faixa f${f.i}"><header><h3>${f.titulo}</h3><p>${f.sub}</p></header>${f.clientes.slice(0, 4).map((c) => fichaSilencio(c, t, passos.length)).join('') || '<p class="pequeno">Ninguém aqui</p>'}${f.clientes.length > 4 ? `<button class="mais" data-acao="ver-silencio">Ver mais ${f.clientes.length - 4}</button>` : ''}</div>`).join('')}</div>
   </section>
   <div class="colunas">
-    <div class="form pilha"><section class="painel"><h2>Esperando uma pessoa</h2>${esperando.length ? `<ul class="lista">${esperando.map((c) => `<li><div><b>${esc(M.rotulo(c))}</b><br><span class="suave">${esc(c.precisaHumano)}, há ${duracao(t - c.ultimaInteracaoEm)}</span></div><button class="bt" data-acao="abrir" data-id="${esc(c.id)}">Responder</button></li>`).join('')}</ul>` : '<p class="vazio">Nenhum cliente esperando a equipe.</p>'}</section>
+    <div class="form pilha"><section class="painel"><h2>Esperando uma pessoa</h2>${esperando.length ? `<ul class="lista">${esperando.map((c) => `<li>${avatar(c)}<div><b>${esc(M.rotulo(c))}</b><br><span class="suave">${esc(c.precisaHumano)}, há ${duracao(t - c.ultimaInteracaoEm)}</span></div><button class="bt" data-acao="abrir" data-id="${esc(c.id)}">Responder</button></li>`).join('')}</ul>` : '<p class="vazio">Nenhum cliente esperando a equipe.</p>'}</section>
     <section class="painel"><h2>Onde cada cliente está</h2>${desenharFunil()}</section></div>
-    <section class="painel"><h2>Próximos envios automáticos</h2>${proximos.length ? `<ul class="lista">${proximos.map(({ c, a }) => `<li><div><button class="link" data-acao="abrir" data-id="${esc(c.id)}">${esc(M.rotulo(c))}</button><br><span class="suave">${nomeAcao(c, a)}</span></div><span class="num suave">${dataHora(a.quando)}</span></li>`).join('')}</ul>` : '<p class="vazio">Nenhum envio programado.</p>'}</section>
+    <section class="painel"><h2>Próximos envios automáticos</h2>${proximos.length ? `<ul class="lista">${proximos.map(({ c, a }) => `<li>${avatar(c)}<div><button class="link" data-acao="abrir" data-id="${esc(c.id)}">${esc(M.rotulo(c))}</button><br><span class="suave">${nomeAcao(c, a)}</span></div><span class="num suave">${dataHora(a.quando)}</span></li>`).join('')}</ul>` : '<p class="vazio">Nenhum envio programado.</p>'}</section>
   </div>`;
 }
 function fichaSilencio(c, t, total) {
   const status = c.semPermissao || !escolherCanal(c, t) ? 'Só se responder no Direct' : c.pausado ? 'Automação pausada' : c.passoFollowup ? `${c.passoFollowup} de ${total} retomadas` : 'Aguardando 1ª retomada';
   return `<button class="ficha" data-acao="abrir" data-id="${esc(c.id)}"><b><span>${esc(M.rotulo(c))}</span><span class="num">${duracao(t - c.silencioDesde)}</span></b><small>${esc(produtoDe(c) || 'Sem produto definido')}${c.valorOrcamento ? `, ${dinheiro(c.valorOrcamento)}` : ''}</small><small>${status}</small></button>`;
+}
+function grafico(dias) {
+  const serie = serieVendas(estado, agora(), dias);
+  const maior = Math.max(...serie.map((x) => x.recuperado + x.outras));
+  const passo = 10 ** Math.floor(Math.log10(maior || 1));
+  const teto = [1, 2, 2.5, 5, 10].map((k) => k * passo).find((v) => v >= maior) || 1;
+  const nome = (x) => (x.ate - x.de > DIA * 1.5 ? `${diaMes(x.de)} a ${diaMes(x.ate)}` : diaMes(x.de));
+  const alt = (v) => `${(v / teto) * 100}%`;
+  return `<figure class="grafico"><figcaption><b>${dias > 30 ? 'Vendas por semana' : 'Vendas por dia'}</b><span class="legenda"><span><i class="q rec"></i>Recuperadas</span><span><i class="q"></i>Outras</span></span></figcaption>
+    ${maior ? `<div class="area"><span class="teto num">${dinheiro(teto).replace(/,00$/, '')}</span><div class="barras">${serie.map((x, i) => {
+      const dica = `${nome(x)}\nRecuperadas: ${dinheiro(x.recuperado)}\nOutras: ${dinheiro(x.outras)}`;
+      return `<div class="col ${i < serie.length / 4 ? 'esq' : i > serie.length * 0.75 ? 'dir' : ''}" tabindex="0" role="img" aria-label="${dica.replace(/\n/g, ', ')}" data-dica="${dica}">${x.outras ? `<i style="height:${alt(x.outras)}"></i>` : ''}${x.recuperado ? `<i class="rec" style="height:${alt(x.recuperado)}"></i>` : ''}</div>`;
+    }).join('')}</div></div><div class="eixo num"><span>${diaMes(serie[0].de)}</span><span>${diaMes(serie[Math.floor(serie.length / 2)].de)}</span><span>${diaMes(serie.at(-1).ate)}</span></div>` : '<p class="vazio">As vendas aparecem aqui assim que a primeira for registrada.</p>'}</figure>`;
 }
 function desenharFunil() {
   const f = funil(estado);
@@ -112,23 +148,25 @@ function telaConversas() {
   return `<h1>Conversas</h1><div class="chat ${aberto ? 'aberto' : ''}">
     <aside aria-label="Lista de conversas">${lista.map((x) => {
       const u = M.mensagensDe(estado, x.id).at(-1);
-      return `<button class="contato" data-acao="abrir" data-id="${esc(x.id)}" ${x === c ? 'aria-current="true"' : ''}><b><span>${esc(M.rotulo(x))}</span><time>${duracao(Math.max(0, agora() - u.em))}</time></b><span class="previa">${u.autor === 'cliente' ? '' : u.autor === 'humano' ? 'Equipe: ' : 'Auto: '}${esc(u.texto || (u.formato === 'audio' ? 'Áudio' : 'Imagem'))}</span>${x.precisaHumano ? '<span><span class="selo alerta">Esperando você</span></span>' : ''}</button>`;
+      return `<button class="contato" data-acao="abrir" data-id="${esc(x.id)}" ${x === c ? 'aria-current="true"' : ''}>${avatar(x)}<span class="resumo"><b><span>${esc(M.rotulo(x))}</span><time>${duracao(Math.max(0, agora() - u.em))}</time></b><span class="previa">${u.autor === 'cliente' ? '' : u.autor === 'humano' ? 'Equipe: ' : 'Auto: '}${esc(u.texto || (u.formato === 'audio' ? 'Áudio' : 'Imagem'))}</span>${x.precisaHumano ? '<span><span class="selo alerta">Esperando você</span></span>' : ''}</span></button>`;
     }).join('')}</aside>
     ${telaFio(c)}${telaDados(c)}</div>`;
 }
 function telaFio(c) {
   const situacao = c.saiu ? 'Pediu para não receber mensagens. Automação desligada.' : c.precisaHumano ? c.precisaHumano : c.pausado ? `Automação pausada${c.pausadoAte ? ` até ${dataHora(c.pausadoAte)}` : ''}.` : 'Automação atendendo.';
+  let dia = '';
   const msgs = M.mensagensDe(estado, c.id).map((m) => {
-    const corpo = m.formato === 'texto' ? esc(m.texto) : `[${m.formato === 'audio' ? 'Áudio' : 'Imagem'}] ${esc(m.texto)}`;
+    const separador = nomeDia(m.em) === dia ? '' : `<p class="dia"><span>${(dia = nomeDia(m.em))}</span></p>`;
+    const corpo = m.formato === 'texto' ? comLinks(esc(m.texto)) : `[${m.formato === 'audio' ? 'Áudio' : 'Imagem'}] ${esc(m.texto)}`;
     const autor = m.autor === 'cliente' ? '' : m.autor === 'humano' ? 'Equipe · ' : m.motivo ? `${m.motivo === 'followup' ? 'Retomada' : 'Reativação'} automática · ` : 'Automação · ';
     const notas = [m.contexto && `<span class="suave">Em ${esc(m.contexto)}</span>`, m.modelo && '<span class="aviso">Exige modelo aprovado pela Meta</span>', m.status === 'falhou' && '<span class="aviso">Não enviada, canal fora do ar</span>', m.status === 'cancelada' && '<span class="aviso">Cancelada</span>'].filter(Boolean).join('<br>');
-    return `<article class="msg ${m.autor} ${m.status === 'falhou' ? 'falhou' : ''}"><p>${corpo}</p><footer>${autor}${CANAIS[m.canal] || ''}${m.publica ? ' (comentário)' : ''} · ${dataHora(m.em)}${notas ? `<br>${notas}` : ''}</footer></article>`;
+    return `${separador}<article class="msg ${m.autor} ${m.status === 'falhou' ? 'falhou' : ''}"><p>${corpo}</p><footer>${TRACOS[m.canal] ? icone(m.canal) : ''}${autor}${CANAIS[m.canal] || ''}${m.publica ? ' (comentário)' : ''} · ${hora(m.em)}${notas ? `<br>${notas}` : ''}</footer></article>`;
   }).join('');
   return `<section class="fio" aria-label="Conversa com ${esc(M.rotulo(c))}">
-    <div class="estado ${c.precisaHumano ? 'alerta' : ''}"><div><button class="link voltar" data-acao="voltar">Voltar</button> <b>${esc(M.rotulo(c))}</b><br><span class="pequeno">${esc(situacao)}</span></div>
+    <div class="estado ${c.precisaHumano ? 'alerta' : ''}"><div><button class="link voltar" data-acao="voltar">Voltar</button><b>${esc(M.rotulo(c))}</b><br><span class="pequeno">${esc(situacao)}</span></div>
     <button class="bt" data-acao="${c.pausado || c.saiu ? 'retomar' : 'pausar'}" data-id="${esc(c.id)}">${c.pausado || c.saiu ? 'Religar automação' : 'Pausar automação'}</button></div>
     <div class="mensagens" tabindex="0">${msgs}</div>
-    <form class="escrever" data-form="responder" data-id="${esc(c.id)}"><textarea name="texto" aria-label="Sua resposta" placeholder="Responder como equipe" required></textarea><button class="bt forte">Enviar</button></form></section>`;
+    <form class="escrever" data-form="responder" data-id="${esc(c.id)}"><textarea name="texto" aria-label="Sua resposta" rows="1" placeholder="Responder como equipe" required></textarea><button class="bt forte">Enviar</button></form></section>`;
 }
 function telaDados(c) {
   const vendas = estado.vendas.filter((v) => v.clienteId === c.id);
@@ -140,14 +178,14 @@ function telaDados(c) {
 
 function telaClientes() {
   return `<div class="cabeca"><div><h1>Clientes</h1><p class="suave">Um cadastro por pessoa, venha ela do Instagram ou do WhatsApp.</p></div><button class="bt" data-acao="antigo">Adicionar cliente antigo</button></div>
-  <section class="painel"><label>Buscar<input type="search" id="busca" value="${esc(busca)}" placeholder="Nome, @ ou telefone"></label><div class="rolagem" id="tabela">${tabelaClientes()}</div></section>`;
+  <section class="painel"><div class="busca"><label>Buscar<input type="search" id="busca" value="${esc(busca)}" placeholder="Nome, @ ou telefone"></label><label>Mostrar<select id="filtro">${Object.entries({ '': 'Todos', silencio: 'Em silêncio', ...ETAPAS }).map(([k, n]) => `<option value="${k}" ${k === filtro ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div><div class="rolagem" id="tabela">${tabelaClientes()}</div></section>`;
 }
 function tabelaClientes() {
   const q = busca.trim().toLowerCase().replace(/^@/, '');
   const digitos = q.replace(/\D/g, '');
-  const lista = estado.clientes.filter((c) => !q || c.nome.toLowerCase().includes(q) || c.instagram.includes(q) || (digitos && c.telefone.includes(digitos))).sort((a, b) => b.ultimaInteracaoEm - a.ultimaInteracaoEm);
-  if (!lista.length) return `<p class="vazio">${q ? 'Nenhum cliente encontrado com essa busca.' : 'Nenhum cliente cadastrado ainda.'}</p>`;
-  return `<table><thead><tr><th>Cliente</th><th>Origem</th><th>Etapa</th><th>Última interação</th><th class="dir">Comprou</th></tr></thead><tbody>${lista.map((c) => `<tr><td><button class="link" data-acao="editar" data-id="${esc(c.id)}">${esc(M.rotulo(c))}</button><br><span class="suave pequeno">${esc(contatoDe(c))}</span></td><td>${ORIGENS[c.origem.tipo] || ''}${c.origem.detalhe ? `<br><span class="suave pequeno">${esc(c.origem.detalhe)}</span>` : ''}</td><td><span class="selo ${c.etapa === 'comprou' ? 'verde' : ''}">${ETAPAS[c.etapa] || ''}</span>${c.saiu ? ' <span class="selo erro">Não chamar</span>' : ''}</td><td class="num">${dataCurta(c.ultimaInteracaoEm)}</td><td class="dir num">${dinheiro(estado.vendas.filter((v) => v.clienteId === c.id).reduce((s, v) => s + v.valor, 0))}</td></tr>`).join('')}</tbody></table>`;
+  const lista = estado.clientes.filter((c) => !filtro || (filtro === 'silencio' ? c.silencioDesde && !c.saiu : c.etapa === filtro)).filter((c) => !q || c.nome.toLowerCase().includes(q) || c.instagram.includes(q) || (digitos && c.telefone.includes(digitos))).sort((a, b) => b.ultimaInteracaoEm - a.ultimaInteracaoEm);
+  if (!lista.length) return `<p class="vazio">${q || filtro ? 'Nenhum cliente encontrado com esse filtro.' : 'Nenhum cliente cadastrado ainda.'}</p>`;
+  return `<p class="suave pequeno num">${contagem(lista.length, 'cliente', 'clientes')}</p><table class="clientes"><thead><tr><th>Cliente</th><th>Origem</th><th>Etapa</th><th>Última interação</th><th class="dir">Comprou</th></tr></thead><tbody>${lista.map((c) => `<tr><td><div class="pessoa">${avatar(c)}<div><button class="link" data-acao="editar" data-id="${esc(c.id)}">${esc(M.rotulo(c))}</button><br><span class="suave pequeno">${esc(contatoDe(c))}</span></div></div></td><td>${ORIGENS[c.origem.tipo] || ''}${c.origem.detalhe ? `<br><span class="suave pequeno">${esc(c.origem.detalhe)}</span>` : ''}</td><td><span class="selo ${c.etapa === 'comprou' ? 'verde' : ''}">${ETAPAS[c.etapa] || ''}</span>${c.saiu ? ' <span class="selo erro">Não chamar</span>' : ''}</td><td class="num">${dataCurta(c.ultimaInteracaoEm)}</td><td class="dir num">${dinheiro(estado.vendas.filter((v) => v.clienteId === c.id).reduce((s, v) => s + v.valor, 0)).replace(/^R\$\s0,00$/, '<span class="suave">Nada ainda</span>')}</td></tr>`).join('')}</tbody></table>`;
 }
 
 const chave = (nome, ligado, texto = 'Ligado') => `<label class="chave"><input type="checkbox" name="${nome}" ${ligado ? 'checked' : ''}> ${texto}</label>`;
@@ -178,8 +216,8 @@ function telaResultados() {
   const origens = porOrigem(estado, t, periodo);
   const fila = estado.conversoes.filter((c) => c.status === 'na fila');
   return `<div class="cabeca"><h1>Resultados</h1><label>Período<select id="periodo">${[7, 30, 90].map((d) => `<option value="${d}" ${d === periodo ? 'selected' : ''}>Últimos ${d} dias</option>`).join('')}</select></label></div>
-  <section class="abertura"><div><p class="valor num">${dinheiro(m.recuperado)}</p><h2>recuperados, de ${dinheiro(m.faturamento)} vendidos</h2></div>
-    <dl class="fatos num"><div><dt>por retomada</dt><dd>${dinheiro(m.porFollowup)}</dd></div><div><dt>por reativação</dt><dd>${dinheiro(m.porReativacao)}</dd></div><div><dt>voltaram a responder</dt><dd>${m.voltaram}</dd></div></dl></section>
+  <section class="abertura"><div class="manchete"><div><p class="valor num">${dinheiro(m.recuperado)}</p><h2>recuperados, de ${dinheiro(m.faturamento)} vendidos</h2></div>
+    <dl class="fatos num"><div><dt>por retomada</dt><dd>${dinheiro(m.porFollowup)}</dd></div><div><dt>por reativação</dt><dd>${dinheiro(m.porReativacao)}</dd></div><div><dt>voltaram a responder</dt><dd>${m.voltaram}</dd></div></dl></div>${grafico(periodo)}</section>
   <p class="suave">Conta como recuperada a venda feita até 7 dias depois de o cliente responder a uma mensagem automática.</p>
   <section class="painel"><h2>De onde veio o dinheiro</h2><div class="rolagem">${origens.length ? `<table class="num"><thead><tr><th>Origem</th><th class="dir">Contatos novos</th><th class="dir">Vendas</th><th class="dir">Faturamento</th></tr></thead><tbody>${origens.map((o) => `<tr><td>${esc(o.detalhe || o.tipo)}${o.detalhe ? `<br><span class="suave pequeno">${esc(o.tipo)}</span>` : ''}</td><td class="dir">${o.contatos}</td><td class="dir">${o.vendas}</td><td class="dir">${dinheiro(o.valor)}</td></tr>`).join('')}</tbody></table>` : '<p class="vazio">Nenhum contato ou venda neste período.</p>'}</div></section>
   <div class="colunas"><section class="painel"><div class="cabeca"><h2>Resumo da semana</h2><button class="bt" data-acao="copiar-resumo">Copiar</button></div><pre>${esc(textoResumo(estado, t))}</pre><p class="suave pequeno">Gerado toda segunda às 9h. ${estado.resumos.length ? `Último: ${dataCurta(estado.resumos.at(-1).em)}.` : 'Nenhum gerado ainda.'}</p></section>
@@ -192,7 +230,7 @@ function telaAjustes() {
   const e = estado.empresa;
   const avisos = estado.avisos.slice(-12).reverse();
   return `<h1>Ajustes</h1>
-  <div class="colunas"><section class="painel"><h2>Canais</h2><p class="suave">Simulados por enquanto. Desligue um para ver o aviso de falha e o reenvio.</p><ul class="lista">${Object.entries(CANAIS).map(([id, nome]) => `<li><div><b>${nome}</b><br><span class="selo ${estado.integracoes[id] ? 'verde' : 'erro'}">${estado.integracoes[id] ? 'Conectado (simulado)' : 'Fora do ar'}</span></div><button class="bt" data-acao="canal" data-canal="${id}">${estado.integracoes[id] ? 'Derrubar' : 'Reconectar'}</button></li>`).join('')}</ul></section>
+  <div class="colunas"><section class="painel"><h2>Canais</h2><p class="suave">Simulados por enquanto. Desligue um para ver o aviso de falha e o reenvio.</p><ul class="lista">${Object.entries(CANAIS).map(([id, nome]) => `<li><div><b>${nome}</b><br><span class="selo ${estado.integracoes[id] ? 'verde' : 'erro'}">${estado.integracoes[id] ? 'Conectado (simulado)' : 'Fora do ar'}</span></div><button class="bt" data-acao="canal" data-canal="${id}">${estado.integracoes[id] ? 'Simular queda' : 'Reconectar'}</button></li>`).join('')}</ul></section>
   <section class="painel"><div class="cabeca"><h2>Avisos</h2>${avisos.some((a) => !a.lido) ? '<button class="bt" data-acao="lidos">Marcar como lidos</button>' : ''}</div>${avisos.length ? `<ul class="lista">${avisos.map((a) => `<li><div>${a.nivel === 'erro' ? `<span class="selo ${a.lido ? '' : 'erro'}">Falha</span> ` : ''}${esc(a.texto)}<br><span class="suave pequeno">${dataHora(a.em)}</span></div></li>`).join('')}</ul>` : '<p class="vazio">Nenhum aviso.</p>'}</section></div>
   <form class="form" data-form="empresa">
     <section class="painel"><h2>Empresa</h2><div class="dupla"><label>Nome<input name="nome" required value="${esc(e.nome)}"></label><label>WhatsApp da loja (usado na ponte do Instagram)<input name="telefone" inputmode="tel" value="${esc(e.telefone)}"></label></div><label>Chave Pix<input name="pix" value="${esc(e.pix)}"></label></section>
@@ -259,6 +297,7 @@ const ACOES = {
   simular: () => janelaSimular(),
   falar: (b, c) => janelaSimular(c),
   abrir: (b) => abrirConversa(b.dataset.id),
+  'ver-silencio'() { filtro = 'silencio'; busca = ''; location.hash = 'clientes'; },
   voltar() { selecionado = null; desenhar(); },
   pausar(b, c) { M.pausar(estado, c.id, agora()); gravar(); },
   retomar(b, c) {
@@ -373,8 +412,12 @@ document.addEventListener('submit', (e) => {
   if ($('#janela').open) $('#janela').close();
   gravar({ rolar: true });
 });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.matches('.escrever textarea')) { e.preventDefault(); e.target.form.requestSubmit(); }
+});
 document.addEventListener('input', (e) => { if (e.target.id === 'busca') { busca = e.target.value; $('#tabela').innerHTML = tabelaClientes(); } });
 document.addEventListener('change', async (e) => {
+  if (e.target.id === 'filtro') { filtro = e.target.value; $('#tabela').innerHTML = tabelaClientes(); }
   if (e.target.id === 'periodo') { periodo = Number(e.target.value); desenhar(); }
   if (e.target.id === 'arquivo' && e.target.files[0]) {
     try { trocarEstado(validar(JSON.parse(await e.target.files[0].text()))); recado('Cópia restaurada.'); } catch (erro) { recado(erro instanceof SyntaxError ? 'Esse arquivo não é uma cópia válida.' : erro.message); }

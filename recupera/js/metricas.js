@@ -46,6 +46,21 @@ export function porOrigem(estado, agora, dias) {
   return [...linhas.values()].sort((a, b) => b.valor - a.valor || b.contatos - a.contatos);
 }
 
+/** Vendas agrupadas para o gráfico: por dia até 30 dias, por semana acima disso. */
+export function serieVendas(estado, agora, dias) {
+  const tamanho = dias > 30 ? 7 : 1;
+  const hoje = new Date(agora);
+  hoje.setHours(0, 0, 0, 0);
+  const total = Math.ceil(dias / tamanho);
+  const inicioDe = (i) => { const d = new Date(hoje); d.setDate(d.getDate() + 1 - (total - i) * tamanho); return d.getTime(); };
+  return Array.from({ length: total }, (_, i) => {
+    const [de, ate] = [inicioDe(i), inicioDe(i + 1)];
+    const vendas = estado.vendas.filter((v) => v.em >= de && v.em < ate && v.em <= agora);
+    const recuperado = soma(vendas.filter((v) => v.recuperada));
+    return { de, ate: ate - 1, recuperado, outras: soma(vendas) - recuperado };
+  });
+}
+
 export function textoResumo(estado, agora) {
   const m = metricas(estado, agora, 7);
   return [

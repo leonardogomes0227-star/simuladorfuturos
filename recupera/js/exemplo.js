@@ -1,4 +1,4 @@
-// Loja fictícia. A história passa pelo motor de verdade, então os números sempre fecham.
+// Loja fictícia com 60 dias de movimento. A história passa pelo motor de verdade, então os números sempre fecham.
 import { novoEstado, HORA, DIA } from './modelo.js';
 import { receber, responderManual, registrarVenda, adicionarAntigo, avancar } from './motor.js';
 
@@ -6,7 +6,7 @@ export function criarExemplo(hoje = Date.now()) {
   const d = new Date(hoje);
   d.setHours(15, 30, 0, 0);
   const fim = d.getTime();
-  const s = novoEstado(fim - 45 * DIA);
+  const s = novoEstado(fim - 60 * DIA);
   s.empresa = { nome: 'Loja Exemplo', telefone: '11900000000', pix: 'pix@lojaexemplo.com.br' };
   s.produtos = [
     { id: 'p1', nome: 'Vestido midi', preco: 189.9, palavras: ['vestido', 'midi'] },
@@ -81,8 +81,63 @@ export function criarExemplo(hoje = Date.now()) {
   em(0, 2, diz(P.julia, 'direct', 'Quanto é a jaqueta?'));
   em(0, 1.5, diz(P.julia, 'direct', 'Tem desconto levando duas?'));
 
+  movimento(s, fim, em, diz);
   roteiro.sort((a, b) => a[0] - b[0]);
   for (const [t, fn] of roteiro) { avancar(s, t); fn(t); }
   avancar(s, fim);
   return s;
 }
+
+const NOMES = 'Alice Moura,André Pinto,Beatriz Rocha,Caio Freitas,Camila Torres,Cecília Ramos,Daniel Castro,Débora Lopes,Eduardo Melo,Fernanda Cruz,Flávia Nogueira,Gustavo Barros,Heitor Cunha,Isabela Vieira,Ivan Peixoto,Jéssica Farias,João Pedro Leal,Karina Duarte,Larissa Moreira,Leandro Brito,Letícia Azevedo,Luana Cardoso,Marcelo Tavares,Mariana Pires,Mateus Correia,Natália Borges,Nicolas Amaral,Olívia Santana,Otávio Rezende,Patrícia Guimarães,Paula Monteiro,Pedro Valente,Priscila Antunes,Rafael Queiroz,Raquel Fontes,Renata Siqueira,Ricardo Bastos,Rodrigo Pacheco,Sabrina Leite,Samuel Franco,Sofia Meireles,Tatiane Couto,Thiago Macedo,Valéria Campos,Vanessa Dutra,Vinícius Prado,Vitória Salles,Wagner Assis,Yasmin Teles,Aline Bueno,Breno Coelho,Cláudia Sena,Diana Portela,Enzo Magalhães,Gisele Arantes,Hugo Paiva,Íris Fonseca,Joana Medeiros,Kelly Andrade,Lívia Sampaio'.split(',');
+
+/** Movimento dos dias anteriores. Sorteio fixo: a loja é sempre a mesma. */
+function movimento(s, fim, em, diz) {
+  let semente = 20260;
+  const sorteio = () => { semente = (semente * 16807) % 2147483647; return semente / 2147483647; };
+  const escolher = (l) => l[Math.floor(sorteio() * l.length)];
+  const achar = (tel) => s.clientes.find((c) => c.telefone === `55${tel}`);
+  const vender = (tel) => (t) => { const c = achar(tel); registrarVenda(s, c.id, c.valorOrcamento, t); };
+  const perguntas = { p1: 'Quanto é o vestido midi?', p2: 'Qual o valor do tênis?', p3: 'Quanto custa a bolsa?', p4: 'Qual o preço da jaqueta?' };
+  const fontes = [['anuncio', 'Anúncio Tênis casual'], ['anuncio', 'Anúncio Jaqueta jeans'], ['whatsapp', ''], ['whatsapp', '']];
+
+  NOMES.forEach((nome, i) => {
+    const tel = `1190000${String(1000 + i)}`;
+    const p = { nome, telefone: tel };
+    // horas antes das 15h30: entre 6 e -3 cai das 9h30 às 18h30
+    const dia = 5 + Math.floor(sorteio() * 53);
+    const hora = 6 - sorteio() * 9;
+    const tipo = sorteio();
+    if (i % 6 === 5) { // cliente antigo; metade volta depois da reativação
+      const compra = 40 + Math.floor(sorteio() * 40);
+      em(59, 0, () => adicionarAntigo(s, { nome, telefone: tel, compraEm: fim - (59 + compra) * DIA, valor: escolher(s.produtos).preco }, fim - 59 * DIA));
+      if (tipo < 0.5) {
+        const volta = 6 + Math.floor(sorteio() * 40);
+        const aviso = 59 + compra - 90; // dia em que cai a mensagem de 90 dias
+        const quando = Math.min(volta, Math.max(5, aviso - 1));
+        em(quando, 4, diz(p, 'whatsapp', perguntas[escolher(s.produtos).id]));
+        em(quando, 3.8, diz(p, 'whatsapp', 'Vou levar'));
+        em(quando, 3.3, vender(tel));
+      }
+      return;
+    }
+    const doInstagram = sorteio() < 0.45;
+    const [origem, detalhe] = escolher(fontes);
+    const produto = escolher(s.produtos);
+    if (doInstagram) {
+      const insta = semEspaco(nome);
+      const post = `Reels ${produto.nome}`;
+      em(dia, hora + 0.3, diz({ nome, instagram: insta }, 'comentario', 'Qual o preço?', post));
+      if (tipo > 0.8) return; // comentou e nunca respondeu
+      em(dia, hora + 0.1, (t) => diz(p, 'whatsapp', `Oi! Vim do Instagram (cód. ${s.clientes.find((c) => c.instagram === insta).codigo})`)(t));
+    }
+    em(dia, hora, diz(p, doInstagram ? 'whatsapp' : origem, perguntas[produto.id], doInstagram ? '' : detalhe));
+    if (tipo < 0.2) {
+      em(dia, hora - 0.2, diz(p, 'whatsapp', 'Vou levar'));
+      em(dia, hora - 0.6, vender(tel));
+    } else if (tipo < 0.52) { // sumiu, recebeu a retomada e voltou no dia seguinte
+      em(dia - 1, 5, diz(p, 'whatsapp', 'Oi, ainda quero'));
+      em(dia - 1, 4.4, vender(tel));
+    }
+  });
+}
+const semEspaco = (n) => `${n.normalize('NFD').replace(/[^a-zA-Z ]/g, '').toLowerCase().replace(/ /g, '.')}.exemplo`;
