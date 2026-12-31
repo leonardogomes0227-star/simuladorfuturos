@@ -1,15 +1,23 @@
 // Loja fictícia com 60 dias de movimento. A história passa pelo motor de verdade, então os números sempre fecham.
 import { novoEstado, HORA, DIA } from './modelo.js';
 import { aplicarSegmento, segmento } from './segmentos.js';
+import { disparar, simularRespostas } from './campanhas.js';
 import { receber, responderManual, registrarVenda, adicionarAntigo, avancar } from './motor.js';
 
-export function criarExemplo(idSegmento = 'varejo', hoje = Date.now()) {
+/** `propria` troca o nome, a cor e o primeiro produto da loja fictícia. */
+export function criarExemplo(idSegmento = 'varejo', hoje = Date.now(), propria = null) {
   const d = new Date(hoje);
   d.setHours(15, 30, 0, 0);
   const fim = d.getTime();
   const s = novoEstado(fim - 60 * DIA);
   aplicarSegmento(s, idSegmento);
   s.exemplo = true;
+  s.empresa.mensalidade = segmento(idSegmento).mensalidade;
+  if (propria) {
+    Object.assign(s.empresa, { nome: propria.nome, cor: propria.cor });
+    s.produtos[0] = propria.produto;
+  }
+  s.investimento = { [`Anúncio ${s.produtos[1].nome}`]: Math.round(s.produtos[1].preco * 0.9), [`Anúncio ${s.produtos[3].nome}`]: Math.round(s.produtos[3].preco * 0.6) };
   const fechar = segmento(idSegmento).fechar;
   const [p1, p2, p3, p4] = s.produtos;
   const pergunta = (p) => `${p.nome}: quanto custa?`;
@@ -66,15 +74,18 @@ export function criarExemplo(idSegmento = 'varejo', hoje = Date.now()) {
   // Em silêncio agora, em pontos diferentes
   em(3, 5, diz(P.fabio, 'anuncio', pergunta(p2), ANUNCIO_2));
   em(1, 5, diz(P.elisa, 'story', 'Quanto custa?', `Story ${p3.nome}`));
-  em(0, 5, diz(P.helena, 'whatsapp', pergunta(p1)));
+  em(0, 5, diz(P.helena, 'whatsapp', pergunta(p1), '', { formato: 'audio' }));
   em(0, 3, diz({ nome: P.carla.nome, instagram: P.carla.instagram }, 'comentario', 'Eu quero! Quanto?', REELS));
-  em(0, 1, diz(P.gabi, 'direct', pergunta(p3)));
+  em(0, 1, diz(P.gabi, 'direct', '', '', { formato: 'imagem', produtoId: p3.id }));
   em(0, 0.4, diz({ nome: P.marina.nome, instagram: P.marina.instagram }, 'comentario', 'Preço?', REELS));
   // Pedindo uma pessoa
   em(0, 2, diz(P.julia, 'direct', pergunta(p4)));
   em(0, 1.5, diz(P.julia, 'direct', 'Consegue um desconto?'));
 
   movimento(s, fim, em, diz, fechar, pergunta);
+  let campanha;
+  em(9, 4, (t) => { campanha = disparar(s, 'esfriaram', 'Oi, {nome}! Você perguntou sobre {produto} e ficou no ar. Ainda posso te ajudar?', t).campanha; });
+  em(9, 1, (t) => { if (campanha) simularRespostas(s, campanha.id, t, fechar); });
   roteiro.sort((a, b) => a[0] - b[0]);
   for (const [t, fn] of roteiro) { avancar(s, t); fn(t); }
   avancar(s, fim);

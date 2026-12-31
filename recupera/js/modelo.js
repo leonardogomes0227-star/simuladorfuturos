@@ -18,6 +18,10 @@ export const ORIGENS = {
   anuncio: 'Anúncio',
   importado: 'Cliente antigo',
 };
+export const INTENCOES = {
+  preco: 'Pediu preço', fechar: 'Quer comprar', duvida: 'Tirou uma dúvida', catalogo: 'Quer ver opções', oi: 'Começou a conversa',
+  tchau: 'Agradeceu', pensar: 'Vai pensar', humano: 'Precisa de uma pessoa', sair: 'Pediu para parar',
+};
 export const CANAIS = { instagram: 'Instagram', whatsapp: 'WhatsApp' };
 
 export function novoEstado(agora) {
@@ -30,12 +34,13 @@ export function novoEstado(agora) {
     agora,
     processadoAte: agora,
     ultimoResumoEm: agora,
-    empresa: { nome: 'Minha empresa', telefone: '', pix: '' },
+    empresa: { nome: 'Minha empresa', telefone: '', pix: '', cor: '', mensalidade: 0 },
     produtos: [],
     faq: [],
     regras: regrasPadrao(),
     integracoes: { instagram: true, whatsapp: true },
-    clientes: [], mensagens: [], vendas: [], retornos: [], conversoes: [], avisos: [], resumos: [],
+    clientes: [], mensagens: [], vendas: [], retornos: [], conversoes: [], avisos: [], resumos: [], campanhas: [], execucoes: [],
+    investimento: {}, // anúncio → gasto por mês
   };
 }
 

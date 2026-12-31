@@ -3,7 +3,7 @@
 import { novoEstado, HORA, dinheiro } from './modelo.js';
 import { receber, registrarVenda, avancar, mensagensDe } from './motor.js';
 import { aplicarSegmento, segmento } from './segmentos.js';
-import { metricas } from './metricas.js';
+import { metricas, textoResumo } from './metricas.js';
 
 const MIN = 60e3;
 const PESSOA = { nome: 'Dani Rocha', instagram: 'dani.exemplo', telefone: '11900000099' };
@@ -59,7 +59,10 @@ export function criarRoteiro(idSegmento, propria = {}, hoje = Date.now()) {
   visiveis = [];
   agora += 2 * MIN;
   cena('A conversa segue no WhatsApp', 'O sistema sabe que é a mesma pessoa e de qual post ela veio.');
-  entra({ origem: 'whatsapp', telefone: PESSOA.telefone, texto: `Oi! Vim do Instagram (cód. ${s.clientes[0].codigo}). Quanto custa?` }).forEach(mostrar);
+  entra({ origem: 'whatsapp', telefone: PESSOA.telefone, texto: `Oi! Vim do Instagram (cód. ${s.clientes[0].codigo})` }).forEach(mostrar);
+  agora += MIN;
+  cena('Mandou áudio? Ele entende', 'Transcreve, descobre o que a pessoa quer e responde na hora.');
+  entra({ origem: 'whatsapp', telefone: PESSOA.telefone, formato: 'audio', texto: 'Então, eu queria saber quanto custa' }).forEach(mostrar);
 
   cena('E então, silêncio', 'A pessoa viu o preço e sumiu. É aqui que a venda se perde.');
   const parou = agora;
@@ -82,8 +85,11 @@ export function criarRoteiro(idSegmento, propria = {}, hoje = Date.now()) {
 
   agora += 4 * MIN;
   const { venda } = registrarVenda(s, s.clientes[0].id, s.clientes[0].valorOrcamento, agora);
-  cena(`${dinheiro(venda.valor)} recuperados`, 'Uma venda que ia ficar no vácuo.');
   novas().forEach(mostrar);
+  tela = 'dono';
+  visiveis = [];
+  cena(`${dinheiro(venda.valor)} recuperados`, 'Uma venda que ia ficar no vácuo. E o dono recebe o resumo toda segunda.');
+  mostrar({ autor: 'automacao', texto: textoResumo(s, agora) });
   passo(0, { fim: true });
   return { cenas, passos, empresa: s.empresa.nome, produto: produto.nome, pessoa: PESSOA, metricas: metricas(s, agora, 7) };
 }

@@ -1,9 +1,10 @@
 // Toca o roteiro da demonstração: um passo por vez, com pausa e pulo de cena.
 import { criarRoteiro } from './demo.js';
 import { SEGMENTOS } from './segmentos.js';
+import { audio } from './telas.js';
 import { esc, comLinks, hora, duracao } from './formato.js';
 
-const NOME_TELA = { post: 'Instagram, comentários', direct: 'Instagram, Direct', whatsapp: 'WhatsApp' };
+const NOME_TELA = { post: 'Instagram, comentários', direct: 'Instagram, Direct', whatsapp: 'WhatsApp', dono: 'WhatsApp do dono' };
 let r = null;
 let atual = 0;
 let tempo = 0;
@@ -57,14 +58,14 @@ function mostrar() {
   el.classList.toggle('acabou', !!p.fim);
   const h = el.querySelector('h1');
   if (h.textContent !== c.titulo) { h.textContent = c.titulo; h.nextElementSibling.textContent = c.texto; h.parentElement.classList.remove('entra'); void h.offsetWidth; h.parentElement.classList.add('entra'); }
-  el.querySelector('.fone-topo .avatar').textContent = p.tela === 'post' ? r.empresa[0].toUpperCase() : 'DR';
-  el.querySelector('.fone-topo b').textContent = p.tela === 'post' ? r.empresa : r.pessoa.nome;
+  el.querySelector('.fone-topo .avatar').textContent = p.tela === 'post' ? r.empresa[0].toUpperCase() : p.tela === 'dono' ? 'R' : 'DR';
+  el.querySelector('.fone-topo b').textContent = p.tela === 'post' ? r.empresa : p.tela === 'dono' ? 'Recupera' : r.pessoa.nome;
   el.querySelector('.fone-topo small').textContent = NOME_TELA[p.tela];
   el.querySelector('.fone-topo time').textContent = hora(p.relogio);
   const antes = r.passos[atual - 1];
   const nova = antes && antes.mensagens.length < p.mensagens.length;
   el.querySelector('.fone-fio').innerHTML = `${p.tela === 'post' ? `<div class="reels"><b>${esc(r.produto)}</b><span>Reels</span></div>` : ''}
-    ${p.mensagens.map((m, i) => `<div class="msg ${m.autor} ${nova && i === p.mensagens.length - 1 ? 'nova' : ''}">${p.tela === 'post' ? `<b>${m.autor === 'cliente' ? esc(r.pessoa.instagram) : esc(r.empresa)}</b>` : ''}<p>${comLinks(esc(m.texto))}</p>${m.motivo ? '<footer>Retomada automática</footer>' : ''}</div>`).join('')}
+    ${p.mensagens.map((m, i) => `<div class="msg ${m.autor} ${nova && i === p.mensagens.length - 1 ? 'nova' : ''}">${p.tela === 'post' ? `<b>${m.autor === 'cliente' ? esc(r.pessoa.instagram) : esc(r.empresa)}</b>` : ''}${m.formato === 'audio' ? audio(m.texto) : `<p>${comLinks(esc(m.texto))}</p>`}${m.motivo ? '<footer>Retomada automática</footer>' : ''}</div>`).join('')}
     ${p.digitando ? '<div class="digitando" aria-hidden="true"><i></i><i></i><i></i></div>' : ''}
     ${p.silencio ? `<p class="calado num">Sem resposta há ${duracao(p.silencio)}</p>` : ''}`;
   const fio = el.querySelector('.fone-fio');

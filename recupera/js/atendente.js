@@ -19,9 +19,15 @@ const catalogo = (estado) => estado.produtos.map((p) => `• ${p.nome}: ${dinhei
  * @returns {{intencao:string, texto:string, produto?:object, humano?:string, encerra?:boolean}}
  * humano = motivo para chamar uma pessoa; encerra = não espera resposta (não gera retomada).
  */
-export function responder(estado, cliente, { texto, formato = 'texto' }) {
+export function responder(estado, cliente, { texto, formato = 'texto', produtoId }) {
   const chamar = (motivo) => ({ intencao: 'humano', humano: motivo, texto: 'Vou chamar uma pessoa da equipe para te responder certinho, só um momento.' });
-  if (formato !== 'texto') return chamar(formato === 'audio' ? 'Mandou um áudio' : 'Mandou uma imagem');
+  // Áudio chega com a transcrição em `texto`; foto, com o produto reconhecido em `produtoId`.
+  if (formato === 'audio' && !texto) return chamar('Mandou um áudio que não deu para entender');
+  if (formato === 'imagem') {
+    const visto = estado.produtos.find((p) => p.id === produtoId);
+    if (!visto) return chamar('Mandou uma foto que a automação não reconheceu');
+    if (!contem(texto, HUMANO)) return { intencao: 'preco', produto: visto, texto: `Achei! É ${visto.nome}, sai por ${dinheiro(visto.preco)}. ${estado.regras.atendimento.oferta}` };
+  }
   if (contem(texto, HUMANO)) return chamar('Quer negociar ou resolver um problema');
 
   const produto = acharProduto(estado, texto);

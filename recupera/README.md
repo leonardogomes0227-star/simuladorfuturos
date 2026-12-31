@@ -26,12 +26,24 @@ Na raiz do repositório:
 | `js/segmentos.js` | Produtos, dúvidas e textos por tipo de negócio | ponto de partida de cada cliente |
 | `js/exemplo.js` | 60 dias de movimento fictício | só demonstração |
 | `js/demo.js`, `js/demo-tela.js` | Roteiro da demonstração e a tela que o toca | só demonstração |
+| `js/campanhas.js` | Grupos de clientes, envio e resultado de campanhas | fica igual |
+| `js/telas.js` | Telas de Campanhas, Fluxos e Empresas | fica igual |
+| `js/capa.js` | Página de abertura com a calculadora | fica igual |
+| `js/link.js` | Link personalizado (`#para/...`) e cor da marca | trocar por link curto do banco |
 | `js/formato.js` | Formatação das telas | fica igual |
 | `js/app.js` | Tela | passa a esperar respostas do servidor |
 
 ## Demonstração automática
 
 `#demonstracao` usa a loja que está no painel. Para mandar o link de um tipo de negócio: `#demonstracao/varejo`, `/delivery`, `/clinica` ou `/moveis`. Roda no motor de verdade, em um estado à parte, sem alterar o painel.
+
+## O que é simulado
+
+- Áudio: a pessoa digita o que "foi dito", e isso faz o papel da transcrição.
+- Foto: o produto é escolhido no formulário, no lugar do reconhecimento por IA.
+- Respostas de campanha: 1 em cada 5 responde e metade compra.
+- Envio de vendas para a Meta: só muda a situação na tela.
+- Empresas: são as lojas fictícias de cada tipo de negócio.
 
 ## Regras que o motor segue
 

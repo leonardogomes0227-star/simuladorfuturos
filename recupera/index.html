@@ -10,18 +10,28 @@
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
+<section id="capa" hidden></section>
 <header class="topo">
-  <strong class="marca">Recupera</strong>
+  <a class="marca" href="#inicio">Recupera</a>
   <nav id="nav" aria-label="Principal"></nav>
 </header>
 <div class="corpo">
   <div class="barra" id="barra"></div>
-  <main id="tela" tabindex="-1"><p>Carregando…</p></main>
+  <main id="tela" tabindex="-1"><p id="carregando">Carregando…</p></main>
 </div>
 <section id="demo" aria-label="Demonstração" hidden></section>
 <dialog id="janela" aria-labelledby="janela-titulo"></dialog>
 <div id="recado" role="status" aria-live="polite"></div>
 <noscript>Este sistema precisa de JavaScript ativado.</noscript>
-<script type="module" src="js/app.js"></script>
+<script>
+  // Se algum arquivo não carregar, tenta de novo sozinho antes de incomodar quem está vendo.
+  function falhouCarregar() {
+    var n = Number(sessionStorage.getItem('recupera:tentativas') || 0);
+    if (n < 4) { sessionStorage.setItem('recupera:tentativas', n + 1); setTimeout(function () { location.reload(); }, 500 * (n + 1)); return; }
+    sessionStorage.removeItem('recupera:tentativas');
+    document.getElementById('carregando').innerHTML = 'Não consegui carregar a página. <button class="bt" onclick="location.reload()">Tentar de novo</button>';
+  }
+</script>
+<script type="module" src="js/app.js" onerror="falhouCarregar()"></script>
 </body>
 </html>

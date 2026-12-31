@@ -20,6 +20,7 @@ export function metricas(estado, agora, dias) {
     recuperado: soma(recuperadas),
     porFollowup: soma(recuperadas.filter((v) => v.recuperada === 'followup')),
     porReativacao: soma(recuperadas.filter((v) => v.recuperada === 'reativacao')),
+    porCampanha: soma(recuperadas.filter((v) => v.recuperada === 'campanha')),
     taxaResposta: escreveu.size ? respondidos / escreveu.size : null,
   };
 }
@@ -44,6 +45,36 @@ export function porOrigem(estado, agora, dias) {
     linhas.set(chave, l);
   }
   return [...linhas.values()].sort((a, b) => b.valor - a.valor || b.contatos - a.contatos);
+}
+
+/** Retorno de cada anúncio. O investimento é mensal, então é proporcional ao período. */
+export function porAnuncio(estado, agora, dias) {
+  const linhas = porOrigem(estado, agora, dias).filter((l) => l.tipo === ORIGENS.anuncio && l.detalhe);
+  return linhas.map((l) => {
+    const investido = (Number(estado.investimento[l.detalhe]) || 0) * dias / 30;
+    return { ...l, investido, porContato: investido && l.contatos ? investido / l.contatos : null, retorno: investido ? l.valor / investido : null };
+  });
+}
+
+/** O que passou por cada parte do sistema no período. */
+export function movimentoDoFluxo(estado, agora, dias) {
+  const no = (em) => em > agora - dias * DIA && em <= agora;
+  const msgs = estado.mensagens.filter((m) => no(m.em));
+  const origem = (t) => estado.clientes.filter((c) => c.origem.tipo === t && no(c.criadoEm)).length;
+  const motivo = (t) => msgs.filter((m) => m.motivo === t && m.status === 'enviada').length;
+  return {
+    comentario: origem('comentario'), story: origem('story'), direct: origem('direct'), whatsapp: origem('whatsapp'), anuncio: origem('anuncio'),
+    cadastro: estado.clientes.length,
+    atendimento: msgs.filter((m) => m.autor === 'automacao' && !m.motivo && m.status === 'enviada').length,
+    midia: msgs.filter((m) => m.autor === 'cliente' && m.formato !== 'texto').length,
+    pausa: estado.clientes.filter((c) => c.pausado).length,
+    retomada: motivo('followup'), reativacao: motivo('reativacao'), campanha: motivo('campanha'),
+    pix: msgs.filter((m) => m.intencao === 'fechar').length,
+    venda: estado.vendas.filter((v) => no(v.em)).length,
+    conversao: estado.conversoes.filter((v) => no(v.em)).length,
+    aviso: estado.avisos.filter((a) => a.nivel === 'erro' && no(a.em)).length,
+    resumo: estado.resumos.filter((r) => no(r.em)).length,
+  };
 }
 
 /** Vendas agrupadas para o gráfico: por dia até 30 dias, por semana acima disso. */

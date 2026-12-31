@@ -1,6 +1,6 @@
 // Regras do sistema: entrada, cadastro único, retomada, reativação, pausa e venda.
 // Funções sem DOM que alteram o `estado` recebido; o horário sempre vem de fora.
-import { HORA, DIA, contem, normalizarTelefone, normalizarInstagram, preencher, dinheiro } from './modelo.js';
+import { HORA, DIA, INTENCOES, ORIGENS, contem, normalizarTelefone, normalizarInstagram, preencher, dinheiro } from './modelo.js';
 import { responder, pediuParaSair, acharProduto, resumoPedido } from './atendente.js';
 import { entregar, escolherCanal } from './canais.js';
 import { textoResumo } from './metricas.js';
@@ -21,6 +21,12 @@ export const mensagensDe = (estado, id) => estado.mensagens.filter((m) => m.clie
 
 export function avisar(estado, nivel, texto, agora, clienteId = null) {
   estado.avisos.push({ id: novoId(estado, 'a'), nivel, texto, em: agora, clienteId, lido: nivel === 'info' });
+}
+
+/** Guarda o caminho de cada execução: é o que a tela Fluxos mostra. */
+export function rastrear(estado, execucao) {
+  estado.execucoes.push({ id: novoId(estado, 'e'), ok: true, ...execucao });
+  if (estado.execucoes.length > 200) estado.execucoes.shift();
 }
 
 function criarCliente(estado, dados, agora) {
@@ -62,7 +68,7 @@ export function unir(estado, a, b, agora) {
   };
   for (const k of ['etapa', 'canal', 'silencioDesde', 'passoFollowup', 'semPermissao', 'ultimaInteracaoEm']) juntos[k] = recente[k];
   Object.assign(fica, juntos);
-  for (const lista of ['mensagens', 'vendas', 'retornos', 'conversoes', 'avisos']) {
+  for (const lista of ['mensagens', 'vendas', 'retornos', 'conversoes', 'avisos', 'execucoes']) {
     for (const item of estado[lista]) if (item.clienteId === sai.id) item.clienteId = fica.id;
   }
   estado.clientes = estado.clientes.filter((c) => c !== sai);
@@ -91,7 +97,7 @@ function identificar(estado, e, agora) {
   return cliente;
 }
 
-const dadosTexto = (estado, c) => {
+export const dadosTexto = (estado, c) => {
   const numero = normalizarTelefone(estado.empresa.telefone);
   return {
     nome: c.nome.split(' ')[0],
@@ -109,7 +115,7 @@ function registrar(estado, c, m) {
   return msg;
 }
 
-function enviar(estado, c, m) {
+export function enviar(estado, c, m) {
   const msg = registrar(estado, c, { autor: 'automacao', ...m });
   msg.status = entregar(estado, msg).ok ? 'enviada' : 'falhou';
   if (msg.status === 'falhou') avisar(estado, 'erro', `Mensagem para ${rotulo(c)} não saiu: ${m.canal === 'whatsapp' ? 'WhatsApp' : 'Instagram'} fora do ar. Ela vai sozinha quando a conexão voltar.`, m.em, c.id);
@@ -125,7 +131,30 @@ export function receber(estado, evento, agora) {
   if (e.canal === 'instagram' && !normalizarInstagram(e.instagram)) return { erro: 'Para chegar pelo Instagram, informe o @ da pessoa.' };
   if (!estado.integracoes[e.canal]) return { erro: `O ${e.canal === 'whatsapp' ? 'WhatsApp' : 'Instagram'} está desconectado. Reconecte em Ajustes.` };
   avancar(estado, agora);
-  return e.origem === 'comentario' ? receberComentario(estado, e, agora) : receberMensagem(estado, e, agora);
+  const antes = { clientes: estado.clientes.length, mensagens: estado.mensagens.length };
+  const r = e.origem === 'comentario' ? receberComentario(estado, e, agora) : receberMensagem(estado, e, agora);
+  if (r.cliente) rastrearEntrada(estado, e, r.cliente, antes, agora);
+  return r;
+}
+
+function rastrearEntrada(estado, e, c, antes, agora) {
+  const novas = estado.mensagens.slice(antes.mensagens);
+  const respostas = novas.filter((m) => m.autor === 'automacao');
+  const { intencao } = novas[0];
+  const n = estado.clientes.length - antes.clientes;
+  const passos = [
+    { no: e.origem, texto: `${ORIGENS[e.origem]}${e.detalhe ? `: ${e.detalhe}` : ''}` },
+    { no: 'cadastro', texto: n > 0 ? 'Criou o cadastro' : n < 0 ? 'Juntou dois cadastros da mesma pessoa' : 'Reconheceu a pessoa' },
+  ];
+  if (e.formato !== 'texto') passos.push({ no: 'midia', texto: e.formato === 'audio' ? 'Transcreveu o áudio' : 'Analisou a foto' });
+  if (intencao) passos.push({ no: 'atendimento', texto: `Entendeu: ${INTENCOES[intencao].toLowerCase()}` });
+  if (respostas.length) passos.push({ no: intencao === 'fechar' ? 'pix' : 'atendimento', texto: intencao === 'fechar' ? 'Mandou o resumo e o Pix' : e.origem === 'comentario' ? 'Respondeu no comentário e no Direct' : 'Respondeu na hora' });
+  if (c.precisaHumano) passos.push({ no: 'pausa', texto: `Chamou uma pessoa: ${c.precisaHumano.toLowerCase()}` });
+  else if (c.silencioDesde === agora) {
+    const a = proximaAcao(estado, c);
+    if (a?.tipo === 'followup' && escolherCanal(c, a.quando)) passos.push({ no: 'retomada', texto: `Programou a retomada para daqui a ${Math.max(1, Math.round((a.quando - agora) / HORA))}h, se não responder` });
+  }
+  rastrear(estado, { clienteId: c.id, gatilho: rotulo(c), em: agora, ok: respostas.every((m) => m.status !== 'falhou'), passos });
 }
 
 function receberComentario(estado, e, agora) {
@@ -159,7 +188,7 @@ function comecarSilencio(c, agora) {
 function receberMensagem(estado, e, agora) {
   const c = identificar(estado, e, agora);
   const primeiraNoDirect = e.canal === 'instagram' && !c.janela.instagram;
-  registrar(estado, c, { autor: 'cliente', canal: e.canal, texto: e.texto, formato: e.formato, em: agora, contexto: e.origem === 'story' ? e.detalhe || 'Story' : '' });
+  const entrada = registrar(estado, c, { autor: 'cliente', canal: e.canal, texto: e.texto, formato: e.formato, foto: e.produtoId || '', em: agora, contexto: e.origem === 'story' ? e.detalhe || 'Story' : '' });
   c.canal = e.canal;
   c.janela[e.canal] = agora;
   const toque = c.ultimoToque;
@@ -171,12 +200,13 @@ function receberMensagem(estado, e, agora) {
   }
   if (e.formato === 'texto' && pediuParaSair(e.texto)) {
     c.saiu = true;
+    entrada.intencao = 'sair';
     enviar(estado, c, { canal: e.canal, texto: 'Tudo bem, não vou mais te mandar mensagens. Se precisar, é só chamar.', em: agora });
     return { cliente: c };
   }
   if (toque) {
-    c.recuperacao = { tipo: toque.tipo, em: agora };
-    estado.retornos.push({ clienteId: c.id, tipo: toque.tipo, em: agora });
+    c.recuperacao = { tipo: toque.tipo, em: agora, campanhaId: toque.campanhaId || null };
+    estado.retornos.push({ clienteId: c.id, tipo: toque.tipo, em: agora, campanhaId: toque.campanhaId || null });
   }
   if (c.etapa === 'novo' || c.etapa === 'esfriou') c.etapa = 'conversando';
   if (c.pausado || !estado.regras.atendimento.ativo) {
@@ -188,6 +218,7 @@ function receberMensagem(estado, e, agora) {
   const contexto = e.detalhe && acharProduto(estado, e.detalhe);
   if (contexto && !c.produtoId) c.produtoId = contexto.id;
   const r = responder(estado, c, e);
+  entrada.intencao = r.intencao;
   if (r.produto) c.produtoId = r.produto.id;
   if (r.intencao === 'preco') Object.assign(c, { etapa: 'orcamento', valorOrcamento: r.produto.preco });
   if (r.intencao === 'fechar') {
@@ -239,7 +270,7 @@ export function registrarVenda(estado, id, valor, agora) {
   const c = acharCliente(estado, id);
   if (!(valor > 0)) return { erro: 'Informe um valor maior que zero.' };
   const recuperada = c.recuperacao && agora - c.recuperacao.em <= JANELA_RECUPERACAO ? c.recuperacao.tipo : null;
-  const venda = { id: novoId(estado, 'v'), clienteId: id, valor, em: agora, recuperada, produtoId: c.produtoId };
+  const venda = { id: novoId(estado, 'v'), clienteId: id, valor, em: agora, recuperada, campanhaId: recuperada ? c.recuperacao.campanhaId : null, produtoId: c.produtoId };
   estado.vendas.push(venda);
   if (!['whatsapp', 'importado'].includes(c.origem.tipo)) {
     estado.conversoes.push({ id: novoId(estado, 'x'), clienteId: id, vendaId: venda.id, evento: 'Purchase', valor, em: agora, status: 'na fila' });
@@ -249,6 +280,9 @@ export function registrarVenda(estado, id, valor, agora) {
     silencioDesde: null, passoFollowup: 0, recuperacao: null, ultimoToque: null,
     pausado: false, pausadoAte: null, precisaHumano: '',
   });
+  const passos = [{ no: 'venda', texto: `Venda de ${dinheiro(valor)}${recuperada ? ', recuperada pela automação' : ''}` }];
+  if (estado.conversoes.at(-1)?.vendaId === venda.id) passos.push({ no: 'conversao', texto: `Ligou a venda a ${c.origem.detalhe || ORIGENS[c.origem.tipo]}` });
+  rastrear(estado, { clienteId: id, gatilho: rotulo(c), em: agora, passos });
   const via = !c.saiu && escolherCanal(c, agora);
   if (via && !via.modelo) enviar(estado, c, { texto: 'Pagamento confirmado! Obrigado pela confiança. 💚', em: agora, ...via });
   return { cliente: c, venda };
@@ -282,7 +316,7 @@ export function editarCliente(estado, id, dados, agora) {
 }
 
 export function excluirCliente(estado, id) {
-  for (const lista of ['mensagens', 'vendas', 'retornos', 'conversoes', 'avisos']) estado[lista] = estado[lista].filter((i) => i.clienteId !== id);
+  for (const lista of ['mensagens', 'vendas', 'retornos', 'conversoes', 'avisos', 'execucoes']) estado[lista] = estado[lista].filter((i) => i.clienteId !== id);
   estado.clientes = estado.clientes.filter((c) => c.id !== id);
 }
 
@@ -290,6 +324,7 @@ export function excluirCliente(estado, id) {
 export function mudarIntegracao(estado, canal, ligada, agora) {
   estado.integracoes[canal] = ligada;
   const nome = canal === 'whatsapp' ? 'WhatsApp' : 'Instagram';
+  rastrear(estado, { clienteId: null, gatilho: nome, em: agora, ok: ligada, passos: [{ no: 'aviso', texto: ligada ? 'Conexão voltou, reenviando o que ficou parado' : 'Conexão caiu, aviso enviado ao responsável' }] });
   if (!ligada) return avisar(estado, 'erro', `${nome} desconectou.`, agora);
   let n = 0;
   for (const m of estado.mensagens) {
@@ -341,15 +376,22 @@ function executar(estado, c, acao) {
   if (acao.tipo === 'encerrar') return Object.assign(c, { etapa: 'esfriou', silencioDesde: null });
   const regra = estado.regras[acao.tipo];
   const campo = acao.tipo === 'followup' ? 'passoFollowup' : 'passoReativacao';
+  // Já recebeu uma campanha há pouco: pula este passo para não insistir.
+  if (acao.tipo === 'reativacao' && c.ultimoToque && agora - c.ultimoToque.em < 7 * DIA) { c[campo] = acao.passo + 1; return undefined; }
   const via = escolherCanal(c, agora);
   if (!via) {
     c.semPermissao = true;
     c[campo] = regra.passos.length;
     return avisar(estado, 'info', `Não dá para chamar ${rotulo(c)} de novo: falta responder no Direct ou ter telefone.`, agora, c.id);
   }
-  enviar(estado, c, { texto: preencher(regra.passos[acao.passo].texto, dadosTexto(estado, c)), em: agora, motivo: acao.tipo, ...via });
+  const msg = enviar(estado, c, { texto: preencher(regra.passos[acao.passo].texto, dadosTexto(estado, c)), em: agora, motivo: acao.tipo, ...via });
   c[campo] = acao.passo + 1;
   c.ultimoToque = { tipo: acao.tipo, em: agora };
+  const retomada = acao.tipo === 'followup';
+  return rastrear(estado, { clienteId: c.id, gatilho: rotulo(c), em: agora, ok: msg.status === 'enviada', passos: [
+    { no: 'cadastro', texto: retomada ? 'Percebeu que a pessoa parou de responder' : 'Percebeu que a pessoa não compra há um tempo' },
+    { no: retomada ? 'retomada' : 'reativacao', texto: `${msg.status === 'enviada' ? 'Enviou' : 'Tentou enviar'} a ${acao.passo + 1}ª mensagem pelo ${via.canal === 'whatsapp' ? 'WhatsApp' : 'Instagram'}` },
+  ] });
 }
 
 function proximoResumo(estado) {

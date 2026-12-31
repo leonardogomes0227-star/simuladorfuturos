@@ -7,6 +7,7 @@ const duvida = (palavras, resposta) => ({ palavras, resposta });
 export const SEGMENTOS = {
   varejo: {
     rotulo: 'Loja de roupas',
+    mensalidade: 497, // fictícia, só para o exemplo
     empresa: { nome: 'Loja Exemplo', telefone: '11900000000', pix: 'pix@lojaexemplo.com.br' },
     produtos: [
       produto('p1', 'Vestido midi', 189.9, ['vestido', 'midi']),
@@ -25,6 +26,7 @@ export const SEGMENTOS = {
   },
   delivery: {
     rotulo: 'Delivery',
+    mensalidade: 297, // fictícia, só para o exemplo
     empresa: { nome: 'Pizzaria Exemplo', telefone: '11900000000', pix: 'pix@pizzariaexemplo.com.br' },
     produtos: [
       produto('p1', 'Pizza grande', 64.9, ['pizza']),
@@ -52,6 +54,7 @@ export const SEGMENTOS = {
   },
   clinica: {
     rotulo: 'Clínica de estética',
+    mensalidade: 497, // fictícia, só para o exemplo
     empresa: { nome: 'Clínica Exemplo', telefone: '11900000000', pix: 'pix@clinicaexemplo.com.br' },
     produtos: [
       produto('p1', 'Limpeza de pele', 180, ['limpeza']),
@@ -79,6 +82,7 @@ export const SEGMENTOS = {
   },
   moveis: {
     rotulo: 'Loja de móveis',
+    mensalidade: 897, // fictícia, só para o exemplo
     empresa: { nome: 'Móveis Exemplo', telefone: '11900000000', pix: 'pix@moveisexemplo.com.br' },
     produtos: [
       produto('p1', 'Sofá de 3 lugares', 2490, ['sofá']),
@@ -116,6 +120,6 @@ export function regrasDo(id) {
 export function aplicarSegmento(estado, id) {
   const s = segmento(id);
   return Object.assign(estado, {
-    segmento: id, empresa: { ...s.empresa }, produtos: structuredClone(s.produtos), faq: structuredClone(s.faq), regras: regrasDo(id),
+    segmento: id, empresa: { cor: '', mensalidade: 0, ...s.empresa }, produtos: structuredClone(s.produtos), faq: structuredClone(s.faq), regras: regrasDo(id),
   });
 }

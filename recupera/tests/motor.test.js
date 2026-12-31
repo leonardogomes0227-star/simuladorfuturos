@@ -174,7 +174,7 @@ test('editar para um telefone já usado pede confirmação antes de unir', () =>
 test('exemplo: números fecham, sobrevive a backup e gera resumo às segundas', () => {
   const s = criarExemplo('varejo', T0);
   const m = metricas(s, s.agora, 30);
-  assert.ok(Math.abs(m.porFollowup + m.porReativacao - m.recuperado) < 0.01);
+  assert.ok(Math.abs(m.porFollowup + m.porReativacao + m.porCampanha - m.recuperado) < 0.01);
   assert.ok(m.porFollowup > 0 && m.porReativacao > 0);
   assert.ok(Math.abs(porOrigem(s, s.agora, 30).reduce((t, l) => t + l.valor, 0) - m.faturamento) < 0.01);
   assert.ok(s.resumos.length >= 6 && s.resumos.every((r) => new Date(r.em).getDay() === 1));
@@ -212,9 +212,66 @@ test('demonstração termina em venda recuperada em qualquer segmento e com loja
   for (const [id, dados] of [...Object.keys(SEGMENTOS).map((k) => [k, {}]), ['varejo', propria]]) {
     const r = criarRoteiro(id, dados, T0);
     assert.equal(r.metricas.vendasRecuperadas, 1, id);
-    assert.equal(r.cenas.length, 7);
+    assert.equal(r.cenas.length, 8);
     assert.ok(r.passos.at(-1).fim);
     const total = r.passos.reduce((n, p) => n + p.dura, 0);
-    assert.ok(total > 25e3 && total < 60e3, `${id}: ${total}`);
+    assert.ok(total > 25e3 && total < 70e3, `${id}: ${total}`);
   }
+});
+
+test('áudio é entendido pela transcrição e foto pelo produto reconhecido', () => {
+  const s = loja();
+  const { cliente } = zap(s, 'quanto é o vestido?', T0, { formato: 'audio' });
+  assert.equal(cliente.etapa, 'orcamento');
+  zap(s, '', T0 + 1000, { formato: 'imagem', produtoId: 'p2' });
+  assert.equal(cliente.valorOrcamento, 200);
+  zap(s, '', T0 + 2000, { formato: 'imagem' });
+  assert.ok(cliente.precisaHumano);
+});
+
+test('campanha respeita quem saiu, não repete na semana e recebe o crédito da venda', async () => {
+  const K = await import('../js/campanhas.js');
+  const s = loja();
+  const { cliente } = zap(s, 'quanto é o vestido?', T0);
+  zap(s, 'quanto é o vestido?', T0, { telefone: '11922223333', nome: 'Bia' });
+  M.avancar(s, T0 + 20 * DIA);
+  zap(s, 'parar', T0 + 20 * DIA, { telefone: '11922223333' });
+  const t = T0 + 21 * DIA;
+  const { campanha } = K.disparar(s, 'esfriaram', 'Oi, {nome}!', t);
+  assert.equal(campanha.enviadas, 1);
+  assert.ok(K.disparar(s, 'esfriaram', 'De novo', t + DIA).erro);
+  zap(s, 'quanto é o vestido?', t + HORA);
+  M.registrarVenda(s, cliente.id, 100, t + 2 * HORA);
+  assert.deepEqual(K.resultado(s, campanha), { voltaram: 1, vendas: 1, valor: 100 });
+  assert.equal(metricas(s, t + DIA, 30).porCampanha, 100);
+});
+
+test('campanha não sai fora do horário', async () => {
+  const K = await import('../js/campanhas.js');
+  const s = loja();
+  zap(s, 'quanto é o vestido?', T0);
+  const noite = T0 + 20 * DIA + 12 * HORA;
+  assert.match(K.disparar(s, 'esfriaram', 'Oi', noite).erro, /horário/);
+});
+
+test('cada entrada deixa um rastro com nós conhecidos do mapa', async () => {
+  const { movimentoDoFluxo } = await import('../js/metricas.js');
+  const s = criarExemplo('clinica', T0);
+  const nos = Object.keys(movimentoDoFluxo(s, s.agora, 30));
+  assert.ok(s.execucoes.length > 100 && s.execucoes.length <= 200);
+  for (const e of s.execucoes) for (const p of e.passos) assert.ok(nos.includes(p.no), p.no);
+});
+
+test('link personalizado vai e volta com acento, e link estragado é recusado', async () => {
+  const L = await import('../js/link.js');
+  const d = L.lerLink(L.montarLink({ nome: 'Açaí da Praça', segmento: 'delivery', produto: 'Açaí 500 ml', preco: 22.5, cor: '#FFCC00' }));
+  assert.deepEqual([d.nome, d.produto.nome, d.produto.preco, d.cor], ['Açaí da Praça', 'Açaí 500 ml', 22.5, '#ffcc00']);
+  assert.equal(L.lerLink('%%%'), null);
+  assert.equal(L.lerLink(L.montarLink({ nome: 'x', segmento: '__proto__' })), null);
+  assert.equal(L.lerLink(L.montarLink({ nome: 'x', segmento: 'varejo', cor: 'red;}' })).cor, '');
+  assert.notEqual(L.corLegivel('#ffcc00'), '#ffcc00');
+  assert.equal(L.corLegivel('#0f766e'), '#0f766e');
+  const s = criarExemplo('delivery', T0, d);
+  assert.equal(s.empresa.nome, 'Açaí da Praça');
+  assert.ok(s.mensagens.some((m) => m.texto.includes('Açaí 500 ml sai por')));
 });
