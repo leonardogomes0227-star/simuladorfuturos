@@ -64,7 +64,7 @@ export function telaCapa(propria, id) {
   return `
   <header class="s-topo"><a href="#inicio" class="s-marca">${marca}Recupera</a>
     <nav aria-label="Seções"><button data-ir="como">Como funciona</button><button data-ir="faz">O que faz</button><button data-ir="quem">Para quem</button><button data-ir="painel">O painel</button><button data-ir="conta">Quanto vale</button></nav>
-    <a class="s-bt" href="${demo}">Ver funcionando</a></header>
+    ${falar('vazado s-topo-zap')}<a class="s-bt" href="${demo}">Ver funcionando</a></header>
 
   <section class="s-abre"><div class="s-abre-texto">${propria ? `<p class="s-para">Preparado para <b>${esc(propria.nome)}</b></p>` : ''}
       <h1>Traga de volta quem pediu preço e sumiu.</h1>

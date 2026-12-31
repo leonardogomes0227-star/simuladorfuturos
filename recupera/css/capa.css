@@ -8,6 +8,7 @@
 #capa h3 { font-size: 27px; line-height: 1.1; letter-spacing: -.025em; font-weight: 700; }
 #capa section { padding: 110px var(--lado); scroll-margin-top: 56px; } .s-nota { font-size: 15px; color: var(--suave); }
 .s-bt { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 18px; border-radius: 99px; border: 2px solid var(--tinta); background: var(--tinta); color: #fff; font-weight: 600; font-size: 16px; text-decoration: none; cursor: pointer; white-space: nowrap; }
+.s-topo { gap: 12px !important; } @media (max-width: 640px) { .s-topo-zap { display: none; } }
 .s-bt.grande { min-height: 58px; padding: 12px 28px; font-size: 18px; } .s-bt.vazado { background: none; color: var(--tinta); } .s-bt:hover { background: #fff; color: var(--tinta); } .s-bt.vazado:hover { background: var(--tinta); color: #fff; }
 
 .s-topo { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 24px; padding: 11px var(--lado); background: #fff; } .s-marca { font-size: 25px; font-weight: 700; letter-spacing: -.04em; text-decoration: none; color: inherit; margin-right: auto; display: flex; gap: 10px; align-items: center; } .logo { width: 34px; height: 34px; flex: none; }
@@ -56,7 +57,7 @@
 .s-fim { background: var(--viva); text-align: center; display: grid; justify-items: center; gap: 30px; } .s-fim h2 { max-width: 12em; } .s-fim > p { font-size: 15px; } #capa .s-fim .b { font: 700 clamp(34px, 4.6vw, 60px)/1.05 "Bricolage Grotesque", sans-serif; letter-spacing: -.04em; padding: 26px 36px; border-radius: 40px; border-bottom-left-radius: 8px; max-width: 100%; transform: rotate(-2deg); } .s-fim .b small { font: 500 16px/1.4 "Instrument Sans", sans-serif; letter-spacing: 0; margin-top: 8px; }
 
 @media (max-width: 1000px) {
-  .s-topo nav { display: none; } .s-abre, .s-problema, .s-conta, .s-duvidas { grid-template-columns: minmax(0, 1fr); gap: 44px; } .s-abre { min-height: 0; } .s-como-dentro { grid-template-columns: minmax(0, 1fr); } .s-fixo { display: none; }
+  .s-topo nav { display: none; }  .s-abre, .s-problema, .s-conta, .s-duvidas { grid-template-columns: minmax(0, 1fr); gap: 44px; } .s-abre { min-height: 0; } .s-como-dentro { grid-template-columns: minmax(0, 1fr); } .s-fixo { display: none; }
   .s-como, .s-como[data-cor] { background: none; padding: 0 !important; } .s-passos > h2 { padding: 80px var(--lado) 36px; } .s-passos article, .s-passos article:last-child { opacity: 1; min-height: 0; padding: 48px var(--lado); background: var(--viva); } .s-passos article[data-cor=coral] { background: var(--coral); }
   .s-mini { display: block; margin-top: 28px; } .s-mini .tel { height: auto; max-width: 420px; border-radius: 34px; border-width: 8px; } .s-mini .post { min-height: 230px; } .s-mini .post .desenho { height: 170px; flex: none; margin: 16px 0 6px; }
   .s-grade article { grid-column: span 3; min-height: 300px; } .s-grade .g4 { grid-column: 1 / -1; } .s-negocios { grid-template-columns: 1fr 1fr; } .s-comeca ol { grid-template-columns: minmax(0, 1fr); }
