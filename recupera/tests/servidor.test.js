@@ -119,3 +119,16 @@ test('servidor: renova o token do Instagram antes de vencer, uma vez', async () 
   m.renovou = null; await m.relogio();
   assert.equal(m.renovou, null);
 });
+
+test('Meta: apagar ou editar não conta como mensagem; comentário aceita os dois nomes do id', () => {
+  const zap = (field, chave, type) => traduzir({ object: 'whatsapp_business_account', entry: [{ changes: [{ field, value: { metadata: { phone_number_id: '1' }, [chave]: [{ id: 'x', from: '5567988887777', to: '5567988887777', timestamp: '1', type, text: { body: 'oi' } }] } }] }] }).length;
+  for (const type of ['revoke', 'edit', 'reaction']) {
+    assert.equal(zap('smb_message_echoes', 'message_echoes', type), 0);
+    assert.equal(zap('messages', 'messages', type), 0);
+  }
+  assert.equal(zap('smb_message_echoes', 'message_echoes', 'text'), 1);
+  const direto = traduzir({ object: 'instagram', entry: [{ id: '5', time: 1, field: 'comments', value: { id: '9', text: 'preço', from: { id: '7' } } }] });
+  const antigo = traduzir({ object: 'instagram', entry: [{ id: '5', time: 1, changes: [{ field: 'comments', value: { comment_id: '9', text: 'preço', from: { id: '7' } } }] }] });
+  assert.equal(direto[0].comentarioId, '9');
+  assert.equal(antigo[0].comentarioId, '9');
+});

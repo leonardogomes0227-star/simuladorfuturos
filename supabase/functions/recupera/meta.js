@@ -21,12 +21,15 @@ export function traduzir(corpo) {
       for (const { field, value: v } of entrada.changes || []) {
         if (field === 'messages' && v?.metadata) saida.push(...doWhatsapp(v));
         // Número usado também no aplicativo do celular: o que a equipe manda por lá chega aqui.
-        if (field === 'smb_message_echoes' && v?.metadata) saida.push(...(v.message_echoes || []).filter((m) => m.type !== 'reaction').map((m) => ({ canal: 'whatsapp', conta: String(v.metadata.phone_number_id), id: m.id, tipo: 'eco', em: Number(m.timestamp) * 1000, telefone: m.to || '', wa: m.to_user_id || '', texto: m.text?.body || '[anexo]' })));
+        if (field === 'smb_message_echoes' && v?.metadata) saida.push(...(v.message_echoes || []).filter((m) => !SEM_CONVERSA.has(m.type)).map((m) => ({ canal: 'whatsapp', conta: String(v.metadata.phone_number_id), id: m.id, tipo: 'eco', em: Number(m.timestamp) * 1000, telefone: m.to || '', wa: m.to_user_id || '', texto: m.text?.body || '[anexo]' })));
       }
     } else if (corpo.object === 'instagram') saida.push(...doInstagram(entrada));
   }
   return saida;
 }
+
+/** Reagir, apagar e editar não são mensagens novas: não respondem nem pausam nada. */
+const SEM_CONVERSA = new Set(['reaction', 'revoke', 'edit']);
 
 function doWhatsapp(v) {
   const conta = String(v.metadata.phone_number_id);
@@ -42,7 +45,7 @@ function doWhatsapp(v) {
     if (m.type === 'interactive') return { ...e, texto: m.interactive?.button_reply?.title || m.interactive?.list_reply?.title || '' };
     if (m.type === 'image') return { ...e, formato: 'imagem', texto: m.image?.caption || '', midia: { id: m.image?.id } };
     if (m.type === 'audio') return { ...e, formato: 'audio', texto: '' };
-    if (m.type === 'reaction') return null;
+    if (SEM_CONVERSA.has(m.type)) return null;
     return { ...e, texto: `[${{ video: 'vídeo', document: 'documento', sticker: 'figurinha', location: 'localização', contacts: 'contato' }[m.type] || 'mensagem não suportada'}]` };
   });
   const falhas = (v.statuses || []).filter((s) => s.status === 'failed').map((s) => ({ ...base, id: `${s.id}:falhou`, tipo: 'falhou', em: Number(s.timestamp) * 1000, idExterno: s.id, codigo: s.errors?.[0]?.code, motivo: s.errors?.[0]?.title || '' }));
@@ -52,7 +55,7 @@ function doWhatsapp(v) {
 function doInstagram(entrada) {
   const base = { canal: 'instagram', conta: String(entrada.id) };
   const mudancas = entrada.changes || (entrada.field ? [entrada] : []);
-  const comentarios = mudancas.filter((c) => c.field === 'comments' && c.value?.id && String(c.value.from?.id) !== base.conta && !c.value.from?.self_ig_scoped_id)
+  const comentarios = mudancas.map((c) => ({ ...c, value: { ...c.value, id: c.value?.id || c.value?.comment_id } })).filter((c) => c.field === 'comments' && c.value.id && String(c.value.from?.id) !== base.conta && !c.value.from?.self_ig_scoped_id)
     .map(({ value: v }) => ({ ...base, id: `c:${v.id}`, tipo: 'mensagem', origem: 'comentario', em: Number(entrada.time) * (entrada.time > 1e11 ? 1 : 1000), ig: String(v.from?.id || ''), instagram: v.from?.username || '', texto: v.text || '', comentarioId: v.id, detalhe: '' }));
   const mensagens = (entrada.messaging || []).filter((x) => x.message?.mid && !x.message.is_deleted && !x.message.is_self).map((x) => {
     const m = x.message;
