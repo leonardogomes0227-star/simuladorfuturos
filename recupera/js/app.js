@@ -4,10 +4,12 @@ import * as M from './motor.js';
 import { metricas, funil, porOrigem, serieVendas, textoResumo } from './metricas.js';
 import { carregar, salvar, validar } from './repositorio.js';
 import { escolherCanal } from './canais.js';
+import { SEGMENTOS } from './segmentos.js';
+import { abrirDemo, fecharDemo } from './demo-tela.js';
+import { esc, comLinks, hora, duracao } from './formato.js';
 import { criarExemplo } from './exemplo.js';
 
 const $ = (s) => document.querySelector(s);
-const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 let estado = carregar() || criarExemplo();
 // O relógio só anda com a página aberta: a demonstração reabre onde parou.
@@ -24,11 +26,6 @@ const rota = () => (Object.hasOwn(TELAS, location.hash.slice(1)) ? location.hash
 // ---------- Formatos ----------
 const dataHora = (t) => new Date(t).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const dataCurta = (t) => new Date(t).toLocaleDateString('pt-BR');
-function duracao(ms) {
-  if (ms < HORA) return `${Math.max(1, Math.round(ms / 60e3))} min`;
-  if (ms < 2 * DIA) return `${Math.floor(ms / HORA)}h`;
-  return `${Math.floor(ms / DIA)} dias`;
-}
 const TRACOS = {
   hoje: '<path d="M4 13a8 8 0 1 1 16 0"/><path d="M12 13l4-4"/><path d="M3 18h18"/>',
   conversas: '<path d="M4 5h16v11H10l-4 4v-4H4z"/><path d="M8 9h8M8 12h5"/>',
@@ -41,15 +38,12 @@ const TRACOS = {
 };
 const icone = (id) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${TRACOS[id]}</svg>`;
 const avatar = (c) => `<span class="avatar" aria-hidden="true">${esc((c.nome || c.instagram || '#').split(/[ .]+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase())}</span>`;
-const hora = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 const diaMes = (t) => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 function nomeDia(t) {
   const d = (x) => new Date(x).setHours(0, 0, 0, 0);
   const n = Math.round((d(agora()) - d(t)) / DIA);
   return n === 0 ? 'Hoje' : n === 1 ? 'Ontem' : new Date(t).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
 }
-/** Links viram um botão curto. Recebe texto já escapado. */
-const comLinks = (html) => html.replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u.includes('//wa.me/') ? 'Continuar no WhatsApp' : u}</a>`);
 const contagem = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const telefone = (t) => (t ? t.replace(/^55(\d\d)(\d{4,5})(\d{4})$/, '($1) $2-$3') : '');
 const contatoDe = (c) => [c.instagram && `@${c.instagram}`, telefone(c.telefone)].filter(Boolean).join(' · ');
@@ -76,10 +70,11 @@ function desenhar({ rolar = false } = {}) {
   if (novoFio) novoFio.scrollTop = rolar || pos == null ? novoFio.scrollHeight : pos;
 }
 function desenharBarra() {
-  $('#barra').innerHTML = `<span class="relogio"><b>${esc(estado.empresa.nome)}</b><span class="num suave">Ambiente de teste, ${dataHora(agora())}</span></span>
-    <span class="grupo" role="group" aria-label="Avançar o relógio de teste"><span class="suave">Avançar</span>
-    <button class="bt" data-acao="avancar" data-h="2">2h</button><button class="bt" data-acao="avancar" data-h="24">1 dia</button><button class="bt" data-acao="avancar" data-h="720">30 dias</button></span>
-    <button class="bt forte" data-acao="simular">Simular cliente</button>`;
+  $('#barra').innerHTML = `<span class="relogio"><b>${esc(estado.empresa.nome)}</b><span class="num suave">${estado.exemplo ? 'Dados fictícios' : 'Ambiente de teste'}, ${dataHora(agora())}</span></span>
+    <label class="segmento"><span class="oculto">Tipo de negócio do exemplo</span><select id="segmento">${estado.exemplo ? '' : '<option value="" selected>Meus dados</option>'}${Object.entries(SEGMENTOS).map(([k, s]) => `<option value="${k}" ${estado.exemplo && k === estado.segmento ? 'selected' : ''}>${s.rotulo}</option>`).join('')}</select></label>
+    <span class="grupo" role="group" aria-label="Avançar o relógio de teste"><span class="suave avancar">Avançar</span>
+    <button class="bt" data-acao="avancar" data-h="2">+2h</button><button class="bt" data-acao="avancar" data-h="24">+1 dia</button><button class="bt" data-acao="avancar" data-h="720">+30 dias</button></span>
+    <button class="bt" data-acao="simular">Simular cliente</button><a class="bt forte" href="#demonstracao">Ver funcionando</a>`;
 }
 
 function telaHoje() {
@@ -200,6 +195,7 @@ function telaRegras() {
       <p class="suave pequeno">A Meta permite uma única mensagem no Direct para quem só comentou. Peça uma resposta nela: é isso que libera a conversa.</p></section>
     <section class="painel"><div class="cabeca"><h2>Ponte para o WhatsApp</h2>${chave('ponte.ativo', r.ponte.ativo)}</div><label>Convite<textarea name="ponte.texto" required>${esc(r.ponte.texto)}</textarea></label><p class="suave pequeno">O {link} leva um código que junta os dois canais no mesmo cadastro.</p></section>
     <section class="painel"><div class="cabeca"><h2>Atendimento automático</h2>${chave('atendimento.ativo', r.atendimento.ativo)}</div>
+      <label>Pergunta depois de passar o preço<input name="atendimento.oferta" required value="${esc(r.atendimento.oferta)}"></label>
       <div class="dupla"><label>Pausa depois que alguém da equipe responde (em horas)<input type="number" min="1" name="pausaHoras" required value="${Number(r.pausaHoras)}"></label>
       <div class="dupla"><label>Envia a partir das<input type="number" min="0" max="22" name="horario.inicio" required value="${Number(r.horario.inicio)}"></label><label>Até as<input type="number" min="1" max="24" name="horario.fim" required value="${Number(r.horario.fim)}"></label></div></div>
       <p class="suave pequeno">O horário vale para retomadas e reativações. Quem escreve recebe resposta a qualquer hora.</p></section>
@@ -218,7 +214,7 @@ function telaResultados() {
   return `<div class="cabeca"><h1>Resultados</h1><label>Período<select id="periodo">${[7, 30, 90].map((d) => `<option value="${d}" ${d === periodo ? 'selected' : ''}>Últimos ${d} dias</option>`).join('')}</select></label></div>
   <section class="abertura"><div class="manchete"><div><p class="valor num">${dinheiro(m.recuperado)}</p><h2>recuperados, de ${dinheiro(m.faturamento)} vendidos</h2></div>
     <dl class="fatos num"><div><dt>por retomada</dt><dd>${dinheiro(m.porFollowup)}</dd></div><div><dt>por reativação</dt><dd>${dinheiro(m.porReativacao)}</dd></div><div><dt>voltaram a responder</dt><dd>${m.voltaram}</dd></div></dl></div>${grafico(periodo)}</section>
-  <p class="suave">Conta como recuperada a venda feita até 7 dias depois de o cliente responder a uma mensagem automática.</p>
+  <p class="suave">Conta como recuperada a venda feita até 7 dias depois de o cliente responder a uma mensagem automática.${estado.exemplo ? ' Os números são de uma loja fictícia.' : ''}</p>
   <section class="painel"><h2>De onde veio o dinheiro</h2><div class="rolagem">${origens.length ? `<table class="num"><thead><tr><th>Origem</th><th class="dir">Contatos novos</th><th class="dir">Vendas</th><th class="dir">Faturamento</th></tr></thead><tbody>${origens.map((o) => `<tr><td>${esc(o.detalhe || o.tipo)}${o.detalhe ? `<br><span class="suave pequeno">${esc(o.tipo)}</span>` : ''}</td><td class="dir">${o.contatos}</td><td class="dir">${o.vendas}</td><td class="dir">${dinheiro(o.valor)}</td></tr>`).join('')}</tbody></table>` : '<p class="vazio">Nenhum contato ou venda neste período.</p>'}</div></section>
   <div class="colunas"><section class="painel"><div class="cabeca"><h2>Resumo da semana</h2><button class="bt" data-acao="copiar-resumo">Copiar</button></div><pre>${esc(textoResumo(estado, t))}</pre><p class="suave pequeno">Gerado toda segunda às 9h. ${estado.resumos.length ? `Último: ${dataCurta(estado.resumos.at(-1).em)}.` : 'Nenhum gerado ainda.'}</p></section>
   <section class="painel"><h2>Conversões para a Meta</h2><p>${fila.length ? `${contagem(fila.length, 'venda pronta', 'vendas prontas')} para enviar, somando ${dinheiro(fila.reduce((s, c) => s + c.valor, 0))}.` : 'Nenhuma venda na fila.'}</p><p class="suave">Ficam guardadas aqui até a integração com a Meta ser ligada.</p></section></div>`;
@@ -279,6 +275,7 @@ function gravar(opcoes) {
   desenhar(opcoes);
   if (!ok) recado('Não consegui salvar neste navegador. Baixe uma cópia em Ajustes.');
 }
+function trocarSegmento(id) { trocarEstado(criarExemplo(id)); recado(`Exemplo trocado para ${SEGMENTOS[id].rotulo.toLowerCase()}.`); }
 function trocarEstado(novo) { estado = novo; salto = estado.agora - Date.now(); selecionado = null; gravar(); }
 function abrirConversa(id) {
   selecionado = id;
@@ -378,6 +375,8 @@ const FORMS = {
     r.pausaHoras = Number(d.pausaHoras);
     r.horario = { inicio: Number(d['horario.inicio']), fim: Number(d['horario.fim']) };
     for (const [tipo, u] of [['followup', 'horas'], ['reativacao', 'dias']]) r[tipo].passos = r[tipo].passos.map((p, i) => ({ [u]: Number(d[`${tipo}.${i}.${u}`]), texto: d[`${tipo}.${i}.texto`] }));
+    r.atendimento.oferta = d['atendimento.oferta'];
+    estado.editado = true;
     recado('Regras salvas.');
   },
   empresa(d) {
@@ -391,9 +390,11 @@ const FORMS = {
     const faq = [...document.querySelectorAll('.pergunta')].map(ler).map((f) => ({ palavras: palavras(f.palavras), resposta: f.resposta })).filter((f) => f.palavras.length || f.resposta);
     if (faq.some((f) => !f.palavras.length || !f.resposta)) return { erro: 'Cada pergunta precisa das palavras e da resposta.' };
     Object.assign(estado, { empresa: { nome: d.nome.trim(), telefone: d.telefone.trim(), pix: d.pix.trim() }, produtos, faq });
+    estado.editado = true;
     recado('Ajustes salvos.');
   },
-  exemplo() { trocarEstado(criarExemplo()); },
+  exemplo() { trocarEstado(criarExemplo(estado.segmento || 'varejo')); },
+  segmento(d, id) { trocarSegmento(id); },
   zerar() { trocarEstado(novoEstado(Date.now())); location.hash = 'ajustes'; recado('Pronto. Comece pelo nome da empresa e pelos produtos.'); },
 };
 
@@ -417,6 +418,12 @@ document.addEventListener('keydown', (e) => {
 });
 document.addEventListener('input', (e) => { if (e.target.id === 'busca') { busca = e.target.value; $('#tabela').innerHTML = tabelaClientes(); } });
 document.addEventListener('change', async (e) => {
+  if (e.target.id === 'segmento' && e.target.value) {
+    const id = e.target.value;
+    if (estado.exemplo && !estado.editado) return trocarSegmento(id);
+    confirmar('Trocar de exemplo?', 'O que você cadastrou ou editou neste navegador será trocado pela loja fictícia. Baixe uma cópia em Ajustes se quiser guardar.', 'segmento', 'Trocar', id);
+  }
+  if (e.target.id === 'demo-segmento') location.replace(`#demonstracao/${e.target.value}`);
   if (e.target.id === 'filtro') { filtro = e.target.value; $('#tabela').innerHTML = tabelaClientes(); }
   if (e.target.id === 'periodo') { periodo = Number(e.target.value); desenhar(); }
   if (e.target.id === 'arquivo' && e.target.files[0]) {
@@ -424,9 +431,26 @@ document.addEventListener('change', async (e) => {
     e.target.value = '';
   }
 });
-window.addEventListener('hashchange', () => { if (rota() !== 'conversas') selecionado = null; desenhar({ rolar: true }); window.scrollTo(0, 0); });
+// ---------- Demonstração ----------
+// #demonstracao usa a loja do painel; #demonstracao/clinica abre direto em um tipo de negócio.
+function conferirDemo() {
+  const [nome, pedido] = location.hash.slice(1).split('/');
+  if (nome !== 'demonstracao') { fecharDemo(); return false; }
+  const outro = Object.hasOwn(SEGMENTOS, pedido || '') && !(estado.exemplo && pedido === estado.segmento);
+  const id = outro ? pedido : Object.hasOwn(SEGMENTOS, estado.segmento || '') ? estado.segmento : 'varejo';
+  $('#janela').close();
+  abrirDemo(id, outro ? {} : estado, (verPainel) => {
+    if (verPainel && outro && estado.exemplo && !estado.editado) trocarSegmento(id);
+    location.hash = 'hoje';
+  });
+  return true;
+}
+$('#janela').addEventListener('close', desenharBarra);
+window.addEventListener('hashchange', () => {
+  if (conferirDemo()) return; if (rota() !== 'conversas') selecionado = null; desenhar({ rolar: true }); window.scrollTo(0, 0); });
 
 setInterval(() => {
+  if (document.body.classList.contains('em-demo')) return;
   M.avancar(estado, agora());
   salvar(estado);
   // Não redesenha por cima de quem está digitando.
@@ -434,3 +458,4 @@ setInterval(() => {
 }, 30e3);
 
 gravar({ rolar: true });
+conferirDemo();

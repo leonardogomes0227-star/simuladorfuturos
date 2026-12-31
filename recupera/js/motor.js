@@ -250,7 +250,7 @@ export function registrarVenda(estado, id, valor, agora) {
     pausado: false, pausadoAte: null, precisaHumano: '',
   });
   const via = !c.saiu && escolherCanal(c, agora);
-  if (via && !via.modelo) enviar(estado, c, { texto: 'Pagamento confirmado! Obrigado pela compra. 💚', em: agora, ...via });
+  if (via && !via.modelo) enviar(estado, c, { texto: 'Pagamento confirmado! Obrigado pela confiança. 💚', em: agora, ...via });
   return { cliente: c, venda };
 }
 

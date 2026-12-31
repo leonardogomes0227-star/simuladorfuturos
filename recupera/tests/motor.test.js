@@ -172,7 +172,7 @@ test('editar para um telefone já usado pede confirmação antes de unir', () =>
 });
 
 test('exemplo: números fecham, sobrevive a backup e gera resumo às segundas', () => {
-  const s = criarExemplo(T0);
+  const s = criarExemplo('varejo', T0);
   const m = metricas(s, s.agora, 30);
   assert.ok(Math.abs(m.porFollowup + m.porReativacao - m.recuperado) < 0.01);
   assert.ok(m.porFollowup > 0 && m.porReativacao > 0);
@@ -185,10 +185,36 @@ test('exemplo: números fecham, sobrevive a backup e gera resumo às segundas', 
 
 test('gráfico soma o mesmo que as vendas do período', async () => {
   const { serieVendas } = await import('../js/metricas.js');
-  const s = criarExemplo(T0);
+  const s = criarExemplo('varejo', T0);
   for (const dias of [7, 30, 90]) {
     const serie = serieVendas(s, s.agora, dias);
     const esperado = s.vendas.filter((v) => v.em >= serie[0].de).reduce((t, v) => t + v.valor, 0);
     assert.ok(Math.abs(serie.reduce((t, x) => t + x.recuperado + x.outras, 0) - esperado) < 0.01);
+  }
+});
+
+test('todo segmento tem exemplo coerente e proporção crível de vendas recuperadas', async () => {
+  const { SEGMENTOS } = await import('../js/segmentos.js');
+  for (const id of Object.keys(SEGMENTOS)) {
+    const s = criarExemplo(id, T0);
+    const m = metricas(s, s.agora, 30);
+    const parte = m.vendasRecuperadas / m.vendas;
+    assert.ok(m.vendas >= 12 && parte > 0.1 && parte < 0.4, `${id}: ${m.vendasRecuperadas} de ${m.vendas}`);
+    assert.equal(s.clientes.filter((c) => c.precisaHumano).length, 1, id);
+    assert.ok(!s.mensagens.some((x) => /\{\w+\}|undefined|NaN/.test(x.texto)), id);
+  }
+});
+
+test('demonstração termina em venda recuperada em qualquer segmento e com loja própria', async () => {
+  const { SEGMENTOS } = await import('../js/segmentos.js');
+  const { criarRoteiro } = await import('../js/demo.js');
+  const propria = { empresa: { nome: 'Minha', telefone: '', pix: '' }, produtos: [{ id: 'x', nome: 'Cinto', preco: 80, palavras: [] }] };
+  for (const [id, dados] of [...Object.keys(SEGMENTOS).map((k) => [k, {}]), ['varejo', propria]]) {
+    const r = criarRoteiro(id, dados, T0);
+    assert.equal(r.metricas.vendasRecuperadas, 1, id);
+    assert.equal(r.cenas.length, 7);
+    assert.ok(r.passos.at(-1).fim);
+    const total = r.passos.reduce((n, p) => n + p.dura, 0);
+    assert.ok(total > 25e3 && total < 60e3, `${id}: ${total}`);
   }
 });

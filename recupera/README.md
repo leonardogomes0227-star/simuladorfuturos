@@ -23,8 +23,15 @@ Na raiz do repositório:
 | `js/repositorio.js` | Carregar e salvar | **trocar por Supabase** |
 | `js/canais.js` | Envio e regras de janela da Meta | **trocar `entregar` pelas APIs** |
 | `js/atendente.js` | Resposta por palavra-chave | **trocar `responder` por IA** |
-| `js/exemplo.js` | Loja fictícia | só demonstração |
+| `js/segmentos.js` | Produtos, dúvidas e textos por tipo de negócio | ponto de partida de cada cliente |
+| `js/exemplo.js` | 60 dias de movimento fictício | só demonstração |
+| `js/demo.js`, `js/demo-tela.js` | Roteiro da demonstração e a tela que o toca | só demonstração |
+| `js/formato.js` | Formatação das telas | fica igual |
 | `js/app.js` | Tela | passa a esperar respostas do servidor |
+
+## Demonstração automática
+
+`#demonstracao` usa a loja que está no painel. Para mandar o link de um tipo de negócio: `#demonstracao/varejo`, `/delivery`, `/clinica` ou `/moveis`. Roda no motor de verdade, em um estado à parte, sem alterar o painel.
 
 ## Regras que o motor segue
 

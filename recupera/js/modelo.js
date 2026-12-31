@@ -23,6 +23,9 @@ export const CANAIS = { instagram: 'Instagram', whatsapp: 'WhatsApp' };
 export function novoEstado(agora) {
   return {
     versao: 1,
+    segmento: null, // tipo de negócio do exemplo
+    exemplo: false, // dados fictícios
+    editado: false, // a pessoa mudou ajustes ou regras
     seq: 0,
     agora,
     processadoAte: agora,
@@ -41,7 +44,7 @@ export function regrasPadrao() {
     horario: { inicio: 8, fim: 20 },
     pausaHoras: 12,
     ponte: { ativo: true, texto: 'Se preferir, continua comigo no WhatsApp: {link}' },
-    atendimento: { ativo: true },
+    atendimento: { ativo: true, oferta: 'Quer que eu separe para você?', resumo: 'Resumo do pedido' },
     comentario: {
       ativo: true,
       palavras: ['preço', 'valor', 'quanto', 'eu quero', 'quero', 'tem no'],

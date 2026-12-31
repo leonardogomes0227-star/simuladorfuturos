@@ -4,7 +4,7 @@ import { contem, igualA, dinheiro } from './modelo.js';
 
 const SAIR = ['parar', 'pare', 'sair', 'stop', 'não quero mais receber', 'não quero receber mensagens', 'para de mandar mensagem', 'não me mande mais mensagem'];
 const HUMANO = ['desconto', 'negociar', 'mais barato', 'faz por', 'atendente', 'falar com alguém', 'falar com uma pessoa', 'humano', 'vendedor', 'troca', 'trocar', 'defeito', 'reclamação', 'reclamar', 'problema', 'cancelar', 'devolver', 'devolução'];
-const FECHAR = ['pix', 'fechar', 'vou levar', 'vou querer', 'pode separar', 'como pago', 'como faço para pagar', 'link de pagamento', 'quero comprar'];
+const FECHAR = ['pix', 'fechar', 'vou levar', 'vou querer', 'pode separar', 'como pago', 'como faço para pagar', 'link de pagamento', 'quero comprar', 'quero agendar', 'pode agendar', 'quero pedir'];
 const CONFIRMA = ['sim', 'quero', 'eu quero', 'quero sim', 'sim quero', 'pode ser', 'ainda quero'];
 const PRECO = ['preço', 'preços', 'valor', 'valores', 'quanto', 'custa', 'orçamento'];
 const OI = ['oi', 'olá', 'ola', 'bom dia', 'boa tarde', 'boa noite', 'opa'];
@@ -35,7 +35,7 @@ export function responder(estado, cliente, { texto, formato = 'texto' }) {
   }
   const resposta = estado.faq.find((f) => contem(texto, f.palavras));
   if (contem(texto, PRECO) || (produto && !resposta)) {
-    if (interesse) return { intencao: 'preco', produto: interesse, texto: `${interesse.nome} sai por ${dinheiro(interesse.preco)}. Quer que eu separe para você?` };
+    if (interesse) return { intencao: 'preco', produto: interesse, texto: `${interesse.nome} sai por ${dinheiro(interesse.preco)}. ${estado.regras.atendimento.oferta}` };
     if (estado.produtos.length) return { intencao: 'catalogo', texto: `Estes são os nossos preços:\n${catalogo(estado)}\nQual te interessou?` };
   }
   if (resposta) return { intencao: 'duvida', texto: resposta.resposta, produto };
@@ -46,4 +46,4 @@ export function responder(estado, cliente, { texto, formato = 'texto' }) {
 }
 
 export const resumoPedido = (estado, item, valor) =>
-  `Resumo do pedido:\n${item}: ${dinheiro(valor)}\n\nChave Pix: ${estado.empresa.pix}\nAssim que pagar, manda o comprovante aqui.`;
+  `${estado.regras.atendimento.resumo}:\n${item}: ${dinheiro(valor)}\n\nChave Pix: ${estado.empresa.pix}\nAssim que pagar, manda o comprovante aqui.`;

@@ -11,12 +11,18 @@ export function validar(dados) {
   for (const [k, v] of Object.entries(base)) {
     if (Array.isArray(v) && dados[k] !== undefined && !Array.isArray(dados[k])) throw new Error(`Backup com a lista "${k}" inválida.`);
   }
-  return { ...base, ...dados, regras: { ...base.regras, ...dados.regras }, empresa: { ...base.empresa, ...dados.empresa }, integracoes: { ...base.integracoes, ...dados.integracoes } };
+  const regras = { ...base.regras, ...dados.regras };
+  regras.atendimento = { ...base.regras.atendimento, ...regras.atendimento };
+  return { ...base, ...dados, regras, empresa: { ...base.empresa, ...dados.empresa }, integracoes: { ...base.integracoes, ...dados.integracoes } };
 }
 export function carregar() {
   try {
     const bruto = localStorage.getItem(CHAVE);
-    return bruto ? validar(JSON.parse(bruto)) : null;
+    if (!bruto) return null;
+    const dados = JSON.parse(bruto);
+    // Exemplo salvo pela primeira versão: começa de novo com o atual.
+    if (dados.exemplo === undefined && dados.empresa?.nome === 'Loja Exemplo') return null;
+    return validar(dados);
   } catch (e) {
     console.error('Dados salvos ilegíveis', e);
     return null;
