@@ -28,7 +28,9 @@ Na raiz do repositório:
 | `js/demo.js`, `js/demo-tela.js` | Roteiro da demonstração e a tela que o toca | só demonstração |
 | `js/campanhas.js` | Grupos de clientes, envio e resultado de campanhas | fica igual |
 | `js/telas.js` | Telas de Campanhas, Fluxos e Empresas | fica igual |
-| `js/capa.js` | Página de abertura com a calculadora | fica igual |
+| `js/capa.js`, `css/capa.css` | Site de apresentação (página inicial) | fica igual |
+| `js/desenhos.js` | Ilustração de cada tipo de negócio | trocar por fotos reais |
+| `img/` | Fotos das telas do painel usadas no site; refazer quando o painel mudar | fica igual |
 | `js/link.js` | Link personalizado (`#para/...`) e cor da marca | trocar por link curto do banco |
 | `js/formato.js` | Formatação das telas | fica igual |
 | `js/app.js` | Tela | passa a esperar respostas do servidor |

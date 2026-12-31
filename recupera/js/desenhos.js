@@ -1,0 +1,8 @@
+// Ilustração do produto de cada tipo de negócio (no lugar de uma foto real).
+const D = {
+  varejo: '<path d="M78 34q22 14 44 0l10 40-14 18 32 84q-50 20-100 0l32-84-14-18z" fill="#fff"/><path d="M82 92h36l3 9H79z" fill="#15171a"/><path d="M100 104v74M84 106l-18 66M116 106l18 66" stroke="#15171a" stroke-opacity=".16" stroke-width="3" fill="none"/>',
+  delivery: '<circle cx="100" cy="102" r="76" fill="#f3b562"/><circle cx="100" cy="102" r="64" fill="#fff3d6"/><g fill="#d8371f"><circle cx="76" cy="76" r="12"/><circle cx="124" cy="82" r="12"/><circle cx="72" cy="122" r="12"/><circle cx="116" cy="130" r="12"/><circle cx="99" cy="101" r="9"/></g><path d="M100 26v152M24 102h152M46 48l108 108M154 48L46 156" stroke="#15171a" stroke-opacity=".14" stroke-width="3"/>',
+  clinica: '<rect x="66" y="74" width="68" height="104" rx="14" fill="#fff"/><rect x="82" y="48" width="36" height="26" fill="#15171a"/><rect x="74" y="30" width="52" height="20" rx="6" fill="#15171a"/><path d="M100 100q22 27 0 42-22-15 0-42z" fill="#ff6a4d"/><path d="M82 158h36" stroke="#15171a" stroke-opacity=".3" stroke-width="4" stroke-linecap="round"/>',
+  moveis: '<path d="M42 70q0-18 18-18h80q18 0 18 18v44H42z" fill="#fff"/><rect x="20" y="88" width="34" height="62" rx="15" fill="#fff"/><rect x="146" y="88" width="34" height="62" rx="15" fill="#fff"/><rect x="50" y="106" width="50" height="38" rx="9" fill="#ffe1d8"/><rect x="100" y="106" width="50" height="38" rx="9" fill="#ffe1d8"/><path d="M38 150v16M162 150v16" stroke="#15171a" stroke-width="8" stroke-linecap="round"/>',
+};
+export const desenho = (id) => `<svg class="desenho" viewBox="0 0 200 200" aria-hidden="true">${D[id] || D.varejo}</svg>`;

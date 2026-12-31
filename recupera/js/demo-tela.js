@@ -1,11 +1,13 @@
 // Toca o roteiro da demonstração: um passo por vez, com pausa e pulo de cena.
 import { criarRoteiro } from './demo.js';
 import { SEGMENTOS } from './segmentos.js';
+import { desenho } from './desenhos.js';
 import { audio } from './telas.js';
 import { esc, comLinks, hora, duracao } from './formato.js';
 
 const NOME_TELA = { post: 'Instagram, comentários', direct: 'Instagram, Direct', whatsapp: 'WhatsApp', dono: 'WhatsApp do dono' };
 let r = null;
+let idAtual = '';
 let atual = 0;
 let tempo = 0;
 let tocando = false;
@@ -13,6 +15,7 @@ let sair = () => {};
 const caixa = () => document.querySelector('#demo');
 
 export function abrirDemo(id, propria, aoSair) {
+  idAtual = id;
   r = criarRoteiro(id, propria);
   sair = aoSair;
   atual = 0;
@@ -64,7 +67,7 @@ function mostrar() {
   el.querySelector('.fone-topo time').textContent = hora(p.relogio);
   const antes = r.passos[atual - 1];
   const nova = antes && antes.mensagens.length < p.mensagens.length;
-  el.querySelector('.fone-fio').innerHTML = `${p.tela === 'post' ? `<div class="reels"><b>${esc(r.produto)}</b><span>Reels</span></div>` : ''}
+  el.querySelector('.fone-fio').innerHTML = `${p.tela === 'post' ? `<div class="reels">${desenho(idAtual)}<b>${esc(r.produto)}</b><span>Reels</span></div>` : ''}
     ${p.mensagens.map((m, i) => `<div class="msg ${m.autor} ${nova && i === p.mensagens.length - 1 ? 'nova' : ''}">${p.tela === 'post' ? `<b>${m.autor === 'cliente' ? esc(r.pessoa.instagram) : esc(r.empresa)}</b>` : ''}${m.formato === 'audio' ? audio(m.texto) : `<p>${comLinks(esc(m.texto))}</p>`}${m.motivo ? '<footer>Retomada automática</footer>' : ''}</div>`).join('')}
     ${p.digitando ? '<div class="digitando" aria-hidden="true"><i></i><i></i><i></i></div>' : ''}
     ${p.silencio ? `<p class="calado num">Sem resposta há ${duracao(p.silencio)}</p>` : ''}`;

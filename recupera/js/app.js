@@ -8,7 +8,7 @@ import { SEGMENTOS } from './segmentos.js';
 import { abrirDemo, fecharDemo } from './demo-tela.js';
 import { esc, comLinks, hora, duracao, dataHora, contagem, icone, TRACOS } from './formato.js';
 import { telaCampanhas, telaFluxos, telaEmpresas, foto, audio } from './telas.js';
-import { telaCapa, calcular } from './capa.js';
+import { telaCapa, ligarCapa } from './capa.js';
 import { publicos, disparar, simularRespostas } from './campanhas.js';
 import { montarLink, lerLink, corLegivel, corValida } from './link.js';
 import { criarExemplo } from './exemplo.js';
@@ -225,7 +225,7 @@ function telaAjustes() {
   <div class="colunas"><section class="painel"><h2>Canais</h2><p class="suave">Simulados por enquanto. Desligue um para ver o aviso de falha e o reenvio.</p><ul class="lista">${Object.entries(CANAIS).map(([id, nome]) => `<li><div><b>${nome}</b><br><span class="selo ${estado.integracoes[id] ? 'verde' : 'erro'}">${estado.integracoes[id] ? 'Conectado (simulado)' : 'Fora do ar'}</span></div><button class="bt" data-acao="canal" data-canal="${id}">${estado.integracoes[id] ? 'Simular queda' : 'Reconectar'}</button></li>`).join('')}</ul></section>
   <section class="painel"><div class="cabeca"><h2>Avisos</h2>${avisos.some((a) => !a.lido) ? '<button class="bt" data-acao="lidos">Marcar como lidos</button>' : ''}</div>${avisos.length ? `<ul class="lista">${avisos.map((a) => `<li><div>${a.nivel === 'erro' ? `<span class="selo ${a.lido ? '' : 'erro'}">Falha</span> ` : ''}${esc(a.texto)}<br><span class="suave pequeno">${dataHora(a.em)}</span></div></li>`).join('')}</ul>` : '<p class="vazio">Nenhum aviso.</p>'}</section></div>
   <form class="form" data-form="empresa">
-    <section class="painel"><h2>Empresa</h2><div class="dupla"><label>Nome<input name="nome" required value="${esc(e.nome)}"></label><label>WhatsApp da loja (usado na ponte do Instagram)<input name="telefone" inputmode="tel" value="${esc(e.telefone)}"></label></div><div class="dupla"><label>Chave Pix<input name="pix" value="${esc(e.pix)}"></label><div class="dupla"><label>Mensalidade (R$)<input name="mensalidade" inputmode="decimal" value="${e.mensalidade ? Number(e.mensalidade).toFixed(2).replace('.', ',') : ''}"></label><label>Cor da marca<input type="color" name="cor" value="${corValida(e.cor) || '#0f766e'}"></label></div></div></section>
+    <section class="painel"><h2>Empresa</h2><div class="dupla"><label>Nome<input name="nome" required value="${esc(e.nome)}"></label><label>WhatsApp da loja (usado na ponte do Instagram)<input name="telefone" inputmode="tel" value="${esc(e.telefone)}"></label></div><div class="dupla"><label>Chave Pix<input name="pix" value="${esc(e.pix)}"></label><div class="dupla"><label>Mensalidade (R$)<input name="mensalidade" inputmode="decimal" value="${e.mensalidade ? Number(e.mensalidade).toFixed(2).replace('.', ',') : ''}"></label><label>Cor da marca<input type="color" name="cor" value="${corValida(e.cor) || '#08783f'}"></label></div></div></section>
     <section class="painel"><h2>Produtos e preços</h2><div class="form" id="produtos">${estado.produtos.map(linhaProduto).join('')}</div><div><button type="button" class="bt" data-acao="mais-produto">Adicionar produto</button></div></section>
     <section class="painel"><h2>Perguntas frequentes</h2><div class="form" id="faq">${estado.faq.map(linhaFaq).join('')}</div><div><button type="button" class="bt" data-acao="mais-faq">Adicionar pergunta</button></div></section>
     <p class="erro-form" role="alert"></p><div><button class="bt forte">Salvar ajustes</button></div>
@@ -281,7 +281,8 @@ function carteira() {
 }
 function aplicarCor(cor) {
   const c = corValida(cor);
-  if (c) document.documentElement.style.setProperty('--verde', corLegivel(c)); else document.documentElement.style.removeProperty('--verde');
+  if (c) for (const v of ['--verde', '--marca']) document.documentElement.style.setProperty(v, corLegivel(c));
+  else for (const v of ['--verde', '--marca']) document.documentElement.style.removeProperty(v);
 }
 function painelAnuncios(t) {
   const lista = porAnuncio(estado, t, periodo);
@@ -335,7 +336,7 @@ const ACOES = {
   conversoes() { for (const c of estado.conversoes) c.status = 'enviada na simulação'; gravar(); recado('Vendas marcadas como enviadas. Nada saiu de verdade.'); },
   investimento: () => abrirJanela('Investimento por mês', `${porAnuncio(estado, agora(), 90).map((a, i) => `<label>${esc(a.detalhe)} (R$)<input name="v${i}" data-anuncio="${esc(a.detalhe)}" inputmode="decimal" value="${estado.investimento[a.detalhe] ? Number(estado.investimento[a.detalhe]).toFixed(2).replace('.', ',') : ''}"></label>`).join('')}`, { form: 'investimento', botao: 'Salvar' }),
   'abrir-empresa'(b) { const id = b.dataset.empresa; if (estado.exemplo && !estado.editado) { trocarSegmento(id); location.hash = 'hoje'; } else pedirTroca(id); },
-  personalizar: () => abrirJanela('Preparar para um cliente', `<p class="suave">Gera um link com o nome e a cor da empresa. Quem abrir vê a página, a demonstração e o painel como se fossem dela.</p><label>Nome da empresa<input name="nome" required maxlength="60"></label><label>Tipo de negócio<select name="segmento">${Object.entries(SEGMENTOS).map(([k, s]) => `<option value="${k}" ${k === estado.segmento ? 'selected' : ''}>${s.rotulo}</option>`).join('')}</select></label><div class="dupla"><label>Produto principal<input name="produto" maxlength="60" placeholder="Opcional"></label><label>Preço (R$)<input name="preco" inputmode="decimal"></label></div><label>Cor da marca<input type="color" name="cor" value="#0f766e"></label>`, { form: 'personalizar', botao: 'Gerar link' }),
+  personalizar: () => abrirJanela('Preparar para um cliente', `<p class="suave">Gera um link com o nome e a cor da empresa. Quem abrir vê a página, a demonstração e o painel como se fossem dela.</p><label>Nome da empresa<input name="nome" required maxlength="60"></label><label>Tipo de negócio<select name="segmento">${Object.entries(SEGMENTOS).map(([k, s]) => `<option value="${k}" ${k === estado.segmento ? 'selected' : ''}>${s.rotulo}</option>`).join('')}</select></label><div class="dupla"><label>Produto principal<input name="produto" maxlength="60" placeholder="Opcional"></label><label>Preço (R$)<input name="preco" inputmode="decimal"></label></div><label>Cor da marca<input type="color" name="cor" value="#08783f"></label>`, { form: 'personalizar', botao: 'Gerar link' }),
   async 'copiar-link'(b) { try { await navigator.clipboard.writeText($('#link-pronto').value); b.textContent = 'Copiado'; } catch { $('#link-pronto').select(); } },
   'mais-produto': () => $('#produtos').insertAdjacentHTML('beforeend', linhaProduto()),
   'mais-faq': () => $('#faq').insertAdjacentHTML('beforeend', linhaFaq()),
@@ -446,7 +447,7 @@ const FORMS = {
     if (faq.some((f) => !f.palavras.length || !f.resposta)) return { erro: 'Cada pergunta precisa das palavras e da resposta.' };
     const mensalidade = d.mensalidade.trim() ? lerValor(d.mensalidade) : 0;
     if (Number.isNaN(mensalidade)) return { erro: 'Mensalidade inválida.' };
-    Object.assign(estado, { empresa: { nome: d.nome.trim(), telefone: d.telefone.trim(), pix: d.pix.trim(), mensalidade, cor: d.cor === '#0f766e' ? '' : corValida(d.cor) }, produtos, faq });
+    Object.assign(estado, { empresa: { nome: d.nome.trim(), telefone: d.telefone.trim(), pix: d.pix.trim(), mensalidade, cor: d.cor === '#08783f' ? '' : corValida(d.cor) }, produtos, faq });
     estado.editado = true;
     recado('Ajustes salvos.');
   },
@@ -474,7 +475,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.matches('.escrever textarea')) { e.preventDefault(); e.target.form.requestSubmit(); }
 });
 document.addEventListener('input', (e) => {
-  if (e.target.matches('#capa input[type=range]')) calcular(); if (e.target.id === 'busca') { busca = e.target.value; $('#tabela').innerHTML = tabelaClientes(); } });
+ if (e.target.id === 'busca') { busca = e.target.value; $('#tabela').innerHTML = tabelaClientes(); } });
 document.addEventListener('change', async (e) => {
   if (e.target.id === 'segmento' && e.target.value) {
     const id = e.target.value;
@@ -523,7 +524,7 @@ function conferirCapa() {
   const propria = visita || doPainel;
   aplicarCor(propria?.cor || estado.empresa.cor);
   $('#capa').innerHTML = telaCapa(propria, id);
-  calcular();
+  ligarCapa();
   document.title = 'Recupera: traga de volta quem pediu preço e sumiu';
   return true;
 }
