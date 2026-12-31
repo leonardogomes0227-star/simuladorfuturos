@@ -482,7 +482,7 @@ document.addEventListener('change', async (e) => {
     if (estado.exemplo && !estado.editado) return trocarSegmento(id);
     pedirTroca(id);
   }
-  if (e.target.id === 'demo-segmento') location.replace(`#demonstracao/${e.target.value}`);
+  if (e.target.id === 'demo-segmento') location.replace(`#demonstracao/${e.target.value}${$('#demo').dataset.parte === 'cliente' ? '/cliente' : ''}`);
   if (e.target.id === 'filtro') { filtro = e.target.value; $('#tabela').innerHTML = tabelaClientes(); }
   if (e.target.id === 'periodo') { periodo = Number(e.target.value); desenhar(); }
   if (e.target.id === 'arquivo' && e.target.files[0]) {
@@ -493,7 +493,7 @@ document.addEventListener('change', async (e) => {
 // ---------- Demonstração ----------
 // #demonstracao usa a loja do painel; #demonstracao/clinica abre direto em um tipo de negócio.
 function conferirDemo() {
-  const [nome, pedido] = location.hash.slice(1).split('/');
+  const [nome, pedido, parte] = location.hash.slice(1).split('/');
   if (nome !== 'demonstracao') { fecharDemo(); return false; }
   const outro = Object.hasOwn(SEGMENTOS, pedido || '') && !(estado.exemplo && pedido === estado.segmento);
   const id = outro ? pedido : Object.hasOwn(SEGMENTOS, estado.segmento || '') ? estado.segmento : 'varejo';
@@ -502,7 +502,7 @@ function conferirDemo() {
   abrirDemo(id, outro ? {} : estado, (verPainel) => {
     if (verPainel && outro && estado.exemplo && !estado.editado) trocarSegmento(id);
     location.hash = verPainel ? 'hoje' : 'inicio';
-  });
+  }, parte === 'cliente' ? 'cliente' : 'dia');
   return true;
 }
 

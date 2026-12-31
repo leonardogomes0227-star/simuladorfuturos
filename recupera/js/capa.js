@@ -2,7 +2,8 @@
 import { dinheiro } from './modelo.js';
 import { esc, icone } from './formato.js';
 import { SEGMENTOS, segmento } from './segmentos.js';
-import { desenho } from './desenhos.js';
+import { desenho, marca } from './desenhos.js';
+import { CONTATO, linkContato } from './contato.js';
 import { audio } from './telas.js';
 
 const PUBLICO = {
@@ -55,17 +56,20 @@ export function telaCapa(propria, id) {
   empresaAtual = propria?.nome || s.empresa.nome;
   passos = historia(p, s, id);
   const demo = `#demonstracao${propria ? '' : `/${id}`}`;
+  const cliente = `#demonstracao/${propria ? '' : id}/cliente`;
+  const contato = linkContato();
+  const falar = (classe) => (contato ? `<a class="s-bt ${classe}" href="${contato}" target="_blank" rel="noopener">Falar no WhatsApp</a>` : '');
   const valor0 = Math.min(5000, Math.max(20, Math.round(p.preco / 10) * 10));
   const controle = (nome, texto, min, max, passo, valor) => `<label><span>${texto}</span><output for="c-${nome}"></output><input type="range" id="c-${nome}" min="${min}" max="${max}" step="${passo}" value="${valor}"></label>`;
   return `
-  <header class="s-topo"><a href="#inicio" class="s-marca">Recupera</a>
+  <header class="s-topo"><a href="#inicio" class="s-marca">${marca}Recupera</a>
     <nav aria-label="Seções"><button data-ir="como">Como funciona</button><button data-ir="faz">O que faz</button><button data-ir="quem">Para quem</button><button data-ir="painel">O painel</button><button data-ir="conta">Quanto vale</button></nav>
     <a class="s-bt" href="${demo}">Ver funcionando</a></header>
 
   <section class="s-abre"><div class="s-abre-texto">${propria ? `<p class="s-para">Preparado para <b>${esc(propria.nome)}</b></p>` : ''}
       <h1>Traga de volta quem pediu preço e sumiu.</h1>
       <p>O Recupera responde na hora, lembra de quem parou de falar e chama a pessoa de volta para comprar. No Instagram e no WhatsApp da sua empresa.</p>
-      <div class="s-acoes"><a class="s-bt grande" href="${demo}">Ver funcionando</a><button class="s-bt grande vazado" data-ir="como">Entender em 1 minuto</button></div></div>
+      <div class="s-acoes"><a class="s-bt grande" href="${demo}">Ver funcionando</a><a class="s-bt grande vazado" href="${cliente}">Testar como cliente</a></div></div>
     <div class="s-baloes" aria-hidden="true">${balao('cliente um', 'Oi! Quanto custa?', '14:02, sem resposta')}${balao('cliente dois', 'Vocês entregam?', '15:20, sem resposta')}${balao('cliente tres', 'Tem alguém aí?', '17:45, sem resposta')}${balao('nos quatro', 'Oi! Ainda quer? Já deixo separado.', 'Recupera')}</div></section>
 
   <section class="s-problema"><div><h2>De cada 100 pessoas que chamam, 10 compram. <em>As outras 90 somem.</em></h2><p>Não é falta de interesse. É a resposta que demorou, a mensagem que ficou para depois e ninguém que voltou a falar com elas.</p><p class="s-nota">Exemplo para ilustrar. Mais abaixo você faz a conta da sua empresa.</p></div>
@@ -96,9 +100,10 @@ export function telaCapa(propria, id) {
 
   <section class="s-comeca"><h2>Como a gente começa</h2><ol><li><h3>A gente monta</h3><p>Seus produtos, preços, perguntas mais comuns e o seu jeito de falar. Você recebe pronto.</p></li><li><h3>Você testa por 15 dias</h3><p>No seu próprio Instagram e WhatsApp, acompanhando quantas pessoas voltaram.</p></li><li><h3>Funcionou? Continua</h3><p>Uma mensalidade, com ajustes e acompanhamento todo mês.</p></li></ol></section>
 
+  ${CONTATO.equipe.length ? `<section class="s-equipe"><h2>Quem está por trás</h2><ul>${CONTATO.equipe.map((x) => `<li><h3>${esc(x.nome)}</h3><b>${esc(x.papel)}</b><p>${esc(x.frase)}</p></li>`).join('')}</ul></section>` : ''}
   <section class="s-duvidas"><h2>Perguntas que todo mundo faz</h2><div>${DUVIDAS.map(([q, r], i) => `<details ${i ? '' : 'open'}><summary>${q}</summary><p>${r}</p></details>`).join('')}</div></section>
 
-  <section class="s-fim"><div class="s-fim-balao">${balao('cliente', 'Quero sim!', 'Uma venda que ia se perder')}</div><h2>Veja uma venda voltar, do começo ao fim.</h2><a class="s-bt grande" href="${demo}">Ver funcionando</a><p>Demonstração com empresas, conversas e números fictícios. Nenhuma mensagem é enviada.</p></section>`;
+  <section class="s-fim"><div class="s-fim-balao">${balao('cliente', 'Quero sim!', 'Uma venda que ia se perder')}</div><h2>Veja uma venda voltar, do começo ao fim.</h2><div class="s-acoes">${falar('grande')}<a class="s-bt grande ${contato ? 'vazado' : ''}" href="${demo}">Ver o dia da loja</a><a class="s-bt grande vazado" href="${cliente}">Testar como cliente</a></div><p>Demonstração com empresas, conversas e números fictícios. Nenhuma mensagem é enviada.</p></section>`;
 }
 
 /** Liga o que se mexe na página. Chamar depois de colocar o HTML na tela. */

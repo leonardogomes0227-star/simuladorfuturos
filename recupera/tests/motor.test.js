@@ -205,18 +205,39 @@ test('todo segmento tem exemplo coerente e proporção crível de vendas recuper
   }
 });
 
-test('demonstração termina em venda recuperada em qualquer segmento e com loja própria', async () => {
+test('o dia da loja fecha a conta dos dois lados, em qualquer segmento e com loja própria', async () => {
   const { SEGMENTOS } = await import('../js/segmentos.js');
-  const { criarRoteiro } = await import('../js/demo.js');
-  const propria = { empresa: { nome: 'Minha', telefone: '', pix: '' }, produtos: [{ id: 'x', nome: 'Cinto', preco: 80, palavras: [] }] };
+  const { criarDia } = await import('../js/demo.js');
+  const propria = { empresa: { nome: 'Minha' }, produtos: [{ id: 'x', nome: 'Cinto', preco: 80, palavras: [] }] };
   for (const [id, dados] of [...Object.keys(SEGMENTOS).map((k) => [k, {}]), ['varejo', propria]]) {
-    const r = criarRoteiro(id, dados, T0);
-    assert.equal(r.metricas.vendasRecuperadas, 1, id);
-    assert.equal(r.cenas.length, 8);
-    assert.ok(r.passos.at(-1).fim);
-    const total = r.passos.reduce((n, p) => n + p.dura, 0);
-    assert.ok(total > 25e3 && total < 70e3, `${id}: ${total}`);
+    const d = criarDia(id, dados);
+    const compraram = (lado) => d.quadros.at(-1).lados[lado].pessoas.filter((p) => ['comprou', 'voltou'].includes(p.estado)).length;
+    assert.deepEqual([compraram('sem'), compraram('com')], [1, 3], id);
+    assert.ok(d.total.com > d.total.sem && d.quadros.every((q) => q.fala), id);
+    assert.ok(d.quadros.every((q, i) => !i || q.minuto > d.quadros[i - 1].minuto), id);
   }
+});
+
+test('seja o cliente: some, é chamado, compra e conta como recuperado; e respeita quem pede para parar', async () => {
+  const { SEGMENTOS } = await import('../js/segmentos.js');
+  const { criarConversa } = await import('../js/demo.js');
+  for (const id of Object.keys(SEGMENTOS)) {
+    const c = criarConversa(id, {}, 'Léo', T0);
+    c.falar(c.sugestoes()[0][1]);
+    assert.equal(c.sugestoes()[0][0], 'sumir', id);
+    assert.ok(c.sumir().horas >= 1);
+    assert.equal(c.ver().mensagens.at(-1).motivo, 'followup');
+    c.falar('Quero sim');
+    assert.equal(c.sugestoes()[0][0], 'pagar', id);
+    c.pagar();
+    assert.equal(c.ver().venda.recuperada, 'followup', id);
+  }
+  const c = criarConversa('varejo', {}, '', T0);
+  c.falar('Quanto custa o vestido?');
+  while (c.ver().proxima) c.sumir();
+  assert.equal(c.ver().mensagens.filter((m) => m.motivo).length, 3);
+  c.falar('parar');
+  assert.ok(c.ver().ficha.saiu && !c.ver().proxima);
 });
 
 test('áudio é entendido pela transcrição e foto pelo produto reconhecido', () => {

@@ -25,11 +25,13 @@ Na raiz do repositório:
 | `js/atendente.js` | Resposta por palavra-chave | **trocar `responder` por IA** |
 | `js/segmentos.js` | Produtos, dúvidas e textos por tipo de negócio | ponto de partida de cada cliente |
 | `js/exemplo.js` | 60 dias de movimento fictício | só demonstração |
-| `js/demo.js`, `js/demo-tela.js` | Roteiro da demonstração e a tela que o toca | só demonstração |
+| `js/contato.js` | WhatsApp e equipe que aparecem no site (vazio = não aparece) | fica igual |
+| `js/demo.js`, `js/demo-tela.js`, `css/demo.css` | Demonstração: o dia da loja e seja o cliente | só demonstração |
 | `js/campanhas.js` | Grupos de clientes, envio e resultado de campanhas | fica igual |
 | `js/telas.js` | Telas de Campanhas, Fluxos e Empresas | fica igual |
 | `js/capa.js`, `css/capa.css` | Site de apresentação (página inicial) | fica igual |
 | `js/desenhos.js` | Ilustração de cada tipo de negócio | trocar por fotos reais |
+| `img/previa.jpg` | Imagem que aparece quando o link é enviado no WhatsApp | fica igual |
 | `img/` | Fotos das telas do painel usadas no site; refazer quando o painel mudar | fica igual |
 | `js/link.js` | Link personalizado (`#para/...`) e cor da marca | trocar por link curto do banco |
 | `js/formato.js` | Formatação das telas | fica igual |

@@ -6,3 +6,5 @@ const D = {
   moveis: '<path d="M42 70q0-18 18-18h80q18 0 18 18v44H42z" fill="#fff"/><rect x="20" y="88" width="34" height="62" rx="15" fill="#fff"/><rect x="146" y="88" width="34" height="62" rx="15" fill="#fff"/><rect x="50" y="106" width="50" height="38" rx="9" fill="#ffe1d8"/><rect x="100" y="106" width="50" height="38" rx="9" fill="#ffe1d8"/><path d="M38 150v16M162 150v16" stroke="#15171a" stroke-width="8" stroke-linecap="round"/>',
 };
 export const desenho = (id) => `<svg class="desenho" viewBox="0 0 200 200" aria-hidden="true">${D[id] || D.varejo}</svg>`;
+/** Marca: uma mensagem que volta. */
+export const marca = '<svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><path d="M8 3h24a6 6 0 0 1 6 6v17a6 6 0 0 1-6 6H15l-9.5 6.500V31.500A6 6 0 0 1 2 26V9a6 6 0 0 1 6-6z" fill="#4aef8f"/><path d="M13 18.500a7.5 7.5 0 1 1 3 5.5" fill="none" stroke="#15171a" stroke-width="3.6" stroke-linecap="round"/><path d="M8.5 13.500l4.5 5.2 5.4-4" fill="none" stroke="#15171a" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
